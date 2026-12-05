@@ -10,8 +10,8 @@ cells, each cell its tile code at level 0 (tools/gfx.py):
                         start (the water farthest from the sub's, by the
                         way through), and tables: each screen's bank and
                         address, the prizes, world cells to screens
-  src/gen/worldN.asm    (banks 2-8) the screens, 920 bytes each, 17 to a
-                        bank (up to 119 screens)
+  src/gen/worldN.asm    (banks 1-7, switched in at $8000) the screens, 920
+                        bytes each, 17 to a bank (up to 119 screens)
 
   tools/cave.py [caves/world.txt]
 """
@@ -28,7 +28,7 @@ SW, SH = 40, 23
 T, R, B, L = 1, 2, 4, 8
 PRIZE, SURFACE, SOLID = 80, 87, 88
 PER_BANK = 16384 // (SW * SH)      # 17
-BANKS = range(2, 9)
+BANKS = range(1, 8)                # 128K SuperGame + RAM: bank 8 is fixed at $C000
 
 
 def fail(msg):
@@ -47,7 +47,7 @@ def main():
     cols, nrows = W // SW, H // SH
     nscr = cols * nrows
     if nscr > PER_BANK * len(BANKS):
-        fail(f"{nscr} screens: banks 2-8 hold {PER_BANK * len(BANKS)}")
+        fail(f"{nscr} screens: banks 1-7 hold {PER_BANK * len(BANKS)}")
 
     def wet(x, y):
         return 0 <= x < W and 0 <= y < H and rows[y][x] in ".~PS"
@@ -80,6 +80,17 @@ def main():
         fail(f"{len(prizes)} prizes: 32 at most (the collected flags are 4 bytes)")
     if W > 255 or H > 255:
         fail(f"{W} x {H} cells: world cells are 8-bit for now (6 screens across, 11 down)")
+    if W * H > 12 * 1024:
+        fail(f"{W} x {H} cells: the sound field (a byte a cell, RAM at $4000) holds 12K")
+    # the sound's wave never runs off the world: no water on its border
+    for x in range(W):
+        for y in (0, H - 1):
+            if rows[y][x] in ".PS":
+                fail(f"water on the world's edge at ({x}, {y})")
+    for y in range(H):
+        for x in (0, W - 1):
+            if rows[y][x] in ".~PS":
+                fail(f"water on the world's edge at ({x}, {y})")
     # the hunter's start: the water (not the surface) farthest from the sub's
     # start, by the way through (the hunter fits through any water)
     def swim(x, y):
@@ -107,7 +118,7 @@ def main():
             banks[b].append("    .byte " + ",".join(str(code[sy * SH + y][sx * SW + x]) for x in range(SW)))
         lo.append(f"<scr_{s}")
         hi.append(f">scr_{s}")
-        bank.append(str(b - 2))          # 7800basic's bank N is N - 2 at $8000
+        bank.append(str(b - 1))          # 7800basic's bank N is N - 1 at $8000
     sx, sy = start
     tab = [head, "",
            f"WORLD_COLS = {cols}", f"WORLD_ROWS = {nrows}", f"NSCREENS = {nscr}",
@@ -131,6 +142,11 @@ def main():
             tab.append(f"{name if k == 0 else '':8s} .byte " + ",".join(map(str, vals[k:k + 40])))
     tab.append("row40_lo .byte " + ",".join(f"<{y * SW}" for y in range(SH)))
     tab.append("row40_hi .byte " + ",".join(f">{y * SW}" for y in range(SH)))
+    tab.append("; the sound field's rows (FIELD: asm/wave.asm), a few to a line (dasm's")
+    tab.append("; lines are short)")
+    for name, op in (("fld_lo", "<"), ("fld_hi", ">")):
+        for k in range(0, H, 8):
+            tab.append(f"{name if k == 0 else '':8s} .byte " + ",".join(f"{op}(FIELD+{y * W})" for y in range(k, min(k + 8, H))))
     tab.append("scr_x40  .byte " + ",".join(str(c * SW) for c in range(cols)))
     tab.append("scr_y23  .byte " + ",".join(str(r * SH) for r in range(nrows)))
     GEN.mkdir(parents=True, exist_ok=True)

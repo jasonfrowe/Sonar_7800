@@ -17,8 +17,8 @@ an Atari 7800 emulator with the AstroCart's math unit.
 interconnected caves, find the 8 prizes and bring them back up. Steer with
 the stick; button 1 pings. The ring of rays lights the walls as it reaches
 them, and they fade back to dark within a few seconds: keep pinging, but
-something far off in the dark hunts by sound. Next: sound that travels
-through the water, and decoys to fool the hunter. See
+something far off in the dark hunts by sound, and the sound travels
+through the water to it, round the rock. Next: decoys to fool it. See
 [docs/DESIGN.md](docs/DESIGN.md) for the decisions and the plan.
 
 ## Why the math unit
@@ -53,9 +53,10 @@ branch has the math unit and its trig block.
 |---|---|
 | `src/sonar.bas` | The game (7800basic): the title, the main loop, the sounds |
 | `src/asm/sonar.asm` | The screen's tile map and loader, the sub, the ping's rays, the fade, the prizes, the status line |
-| `src/asm/hunter.asm` | The hunter: swims the whole world, hears pings, shows in a ping, catches the sub |
+| `src/asm/wave.asm` | Sound that travels through the water: the sound field (the cart's RAM), the wave |
+| `src/asm/hunter.asm` | The hunter: swims the whole world, hears a wave, follows it to the sub, shows in a ping |
 | `src/gfx/` | Graphics, made by `tools/gfx.py` (committed) |
-| `src/gen/world*.asm` | The world, made by `tools/cave.py`: the tables (bank 1), the screens (banks 2-8) |
+| `src/gen/world*.asm` | The world, made by `tools/cave.py`: the tables (bank 8), the screens (banks 1-7) |
 | `caves/world.txt` | The world, drawn as text: a grid of 40 x 23 screens |
 | `tools/makeworld.py` | A first draft of the world (seeded caves, a shaft from the surface, the prizes) |
 | `tools/gfx.py` | The tiles (wall outlines at 4 brightness levels, a prize, the surface) and the sub, drawn in code |
@@ -74,7 +75,7 @@ branch has the math unit and its trig block.
 
 - Atari 7800, joystick
 - The AstroCart V4 with its math unit (version 2, with the trig block),
-  as a 144K SuperGame cart
+  as a 128K SuperGame cart with 16K of RAM at $4000
 - Tested in the a7800 fork; real hardware to come
 
 ## Related projects

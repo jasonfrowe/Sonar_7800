@@ -24,7 +24,8 @@ black. The sound does most of the work, which plays to POKEY.
 | **The hunter** | Blind, hunts by sound: slow while searching, fast once it hears you. |
 | **Countermeasures** | When the hunters come: decoys (a noise that isn't you), and other things the sub can drop or fire, so being heard isn't always the end. |
 | **The world** | Interconnected caves, a screen each, joined where the water reaches a screen's edge: a big world to explore (flip-screen). Hand-made, drawn as text. |
-| **Cartridge** | 144K SuperGame from the start: bank 1 the code ($4000), banks 2-8 the world, creatures and music ($8000, switched), bank 9 the graphics ($C000). |
+| **Cartridge** | 128K SuperGame with 16K of RAM at $4000 (the AstroCart does SuperGame with RAM up to 512K): the RAM is the sound field; banks 1-7 the world's screens ($8000, switched); bank 8 the code and the graphics ($C000, fixed). |
+| **Sound** | Travels through the water: a ping spreads as a wave through the passages, so the hunter hears by the way through, not through rock. |
 | **Display** | 320A, one colour: green phosphor on black, like a real sonar scope. |
 
 ## How it draws
@@ -38,8 +39,9 @@ automaton caves, joined into one cave the sub fits through, a shaft down
 from the surface, a prize in each far screen); edit it by hand.
 `tools/cave.py` cuts it into screens of 40 x 23 cells and works out each
 cell's tile (edge cells see the next screen's cells, so outlines join up):
-the screens go in banks 2-8, 920 bytes each, 17 to a bank; the tables (each
-screen's bank and address, the prizes, the start) in bank 1.
+the screens go in banks 1-7, 920 bytes each, 17 to a bank; the tables (each
+screen's bank and address, the prizes, the start, the hunter's start, world
+cells to screens, the sound field's rows) in bank 8 with the code.
 
 **The screen is a tile map in RAM** (40 x 23 cells of 8 x 8 pixels, $2200),
 drawn with 7800basic's `plotmap`: MARIA reads the map live, so changing a
@@ -70,29 +72,34 @@ rays); a prize glints as the ring passes over it. The fan of rays is turned
 by a random angle each ping, so pings fill in different cells. Rays stop at
 the screen's edge: the next cave is a mystery until you go through.
 
-## The hunter
+## Sound and the hunter
 
-It lives in the whole world, not just the sub's screen, swimming a world
-cell at a time (`asm/hunter.asm`). It starts at the water farthest from
-the sub's start by the way through (`tools/cave.py`), so the world feels
-empty at first, and wanders slowly between random cells. A ping it can
-hear (the trig block's length of the straight line to the sub, under 48
-cells) sends it to where the sub pinged, at nearly the sub's speed; finding
-nothing there, it wanders again. The sub only sees it in a ping: a red blip
-where a ray crossed it, which stays while the hunter moves on. The first
-contact plays a sting; the hunter coming into the sub's screen, a low
+**Sound travels through the water** (`asm/wave.asm`). The sound field is
+the cart's RAM: a byte for every cell of the world (11K for 4 x 3 screens),
+rock 254, quiet water 255, and water a wave has reached its distance from
+the sound, by the way through. A ping starts a wave at the sub: first the
+last wave's cells are cleared (only the box it reached, 8 rows a frame),
+then the new one spreads breadth first, 20 cells a frame, out to 48 cells.
+So sound bends round corners, rock muffles it, and far water hears it
+later. The field is built from the screens at the start of a dive (rock or
+water). A wave only starts if the hunter is within 48 cells as the crow
+flies (the trig block's LEN): sound can't carry farther by the way round.
+
+**The hunter** (`asm/hunter.asm`) lives in the whole world, swimming a world
+cell at a time. It starts at the water farthest from the sub's start by the
+way through (`tools/cave.py`), so the world feels empty, and wanders slowly
+between random cells (round the rock by the bug algorithm: head for the
+target; blocked, follow the wall until nearer than where it met it). When a
+wave reaches its cell, it has heard: it swims fast down the wave's
+distances, a cell nearer the sound each step, the shortest way to where the
+sub pinged. Finding nothing there, it wanders again. In trials from 20-46
+cells away, every hunter the sound reached caught the sub (14 of 16; the
+other 2 were out of earshot by water). The sub only sees it in a ping: a
+red blip where a ray crossed it, which stays while the hunter moves on. The
+first contact plays a sting; the hunter coming into the sub's screen, a low
 rumble. Touching the sub ends the dive.
 
-**Its way round the rock (to replace).** The bug algorithm: head for the
-target; blocked, follow the wall (right hand on it) until nearer than where
-it met the wall and the way on is open. Fine in the open; in these caves it
-often goes the long way round and gives up (2 of 10 trials from 20-46 cells
-away reached the sub). The better model is sound that travels through the
-water: a ping spreads as a wave through the passages (a breadth-first
-search, a few cells a frame), the hunter hears it if the wave reaches it
-within range by water, and it follows the wave back to its source (always
-the shortest way). Decoys make their own waves. It needs a byte of RAM per
-cell the sound can reach: the cart with 16K of RAM (see "Memory, later").
+**Decoys** (to come) start their own waves, somewhere else.
 
 ## The math unit's part
 
@@ -102,8 +109,8 @@ cell the sound can reach: the cart with 16K of RAM (see "Memory, later").
   each ray's angle in the trig block (XR, YR).
 - **The echo:** how far the ring has gone sets the echo's pitch; later,
   each hit's distance (LEN) times its sound.
-- **The hunter:** the distance to a ping (LEN) for whether it hears it;
-  the divider places it between cells as it swims.
+- **The hunter:** the straight-line distance to a ping (LEN): too far even
+  so, and no wave; the divider places it between cells as it swims.
 - **Passive listening (to come):** the bearing to a sound, without pinging.
 - **RND:** the ping's random turn; later, creature behaviour.
 
@@ -118,7 +125,7 @@ cell the sound can reach: the cart with 16K of RAM (see "Memory, later").
    screens (most cells are water or solid rock) on the way to 100 screens.
 3. **Something hunting** *(started)*: the hunter far away, wandering,
    drawn by pings it hears, seen only in a ping, the end if it reaches you.
-   Next: sound that travels through the water (the cart with RAM), then the
+   Sound travels through the water, and the hunter follows it. Next: the
    countermeasures: decoys first (a noise somewhere else), then others.
 4. **Feel** *(to revisit)*: the fade's and the ring's speeds, the sub's
    handling, the hunter's hearing; passive listening.
@@ -128,10 +135,12 @@ cell the sound can reach: the cart with 16K of RAM (see "Memory, later").
 6. **Finish** *(to revisit)*: POKEY music (`musicgen`), the title, a
    manual, real hardware, the web page (already publishing).
 
-**Memory, later:** 144K SuperGame has no RAM beyond the console's. If the
-world needs more (what you've charted in every cave, many creatures), the
-SuperGame with 16K of RAM at $4000 (7800basic's `128kRAM`) is the
-alternative, at the cost of the fixed bank there.
+**Room, later.** Bank 8 holds the code, 7800basic's runtime and the
+graphics, with about 2.4K left. Music (a player in the NMI) and more
+creatures will need room: data can go in banks 1-7 and be copied or
+switched in; a 256K or 512K cart (with RAM) gives more banks. The sound
+field is a byte a cell of the whole world: past 12K of cells (about 4 x 3
+screens' worth more) it becomes a window round the sub.
 
 ## RAM
 
@@ -143,5 +152,7 @@ alternative, at the cost of the fixed bank there.
 | `$27C0-$27E2` | the sub, the ping, the fade, the screen, the prizes (a bit each, up to 32), a test's warp |
 | `$27E3-$27FF` | the hunter |
 | zero page `w`-`z` | the assembly's pointers (BASIC must not use them) |
-
-(The 144K cart adds no RAM: see "Memory, later".)
+| **the cart's RAM** | |
+| `$4000-$6B1F` | the sound field (a byte a world cell: 160 x 69) |
+| `$6C00-$6FFF` | the wave's queue (512 cells, a ring) |
+| `$7000-$7018` | the wave's state, the hunter's last wave |

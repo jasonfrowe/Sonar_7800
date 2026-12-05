@@ -8,7 +8,7 @@
 ; it code - 1: levels 3 and 2 dim a step every fade pass, level 1 every
 ; FADE_OUT + 1th, to dark. The map holds everything the game tests (the
 ; rock, the prizes, the surface): the world's ROM (gen/worldN.asm, banks
-; 2-8) is only read when the sub enters a screen.
+; 1-7) is only read when the sub enters a screen.
 ;
 ; Coordinates: x in MARIA's 160ths (a cell is 4 wide), y in lines (a cell
 ; is 8 tall); both 8.8 fixed point (the low byte the fraction).
@@ -126,6 +126,7 @@ son_init
     sta s_subx
     lda #START_Y
     sta s_suby
+    jsr wave_init
     lda #START_SCR
     jsr son_load
     jmp hun_init

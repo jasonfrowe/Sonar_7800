@@ -2,16 +2,17 @@
 ;
 ; It lives in the whole world, not just the sub's screen: its position is a
 ; world cell (h_wx, h_wy), and it swims a cell at a time, h_n frames a cell
-; (slow while it wanders, fast once it's heard a ping). Its way round the
-; rock is the bug algorithm: head for the target; blocked, follow the wall
-; (keeping it on the right) until it's nearer the target than where it
-; met the wall and the way on is clear. Off the sub's screen it reads the
-; world's ROM (son_wcell switches the bank in); on it, the RAM map.
+; (slow while it wanders, fast once it's heard the sub). The sound field
+; (wave.asm, the cart's RAM) tells it where it can swim (anything but rock).
 ;
 ; It starts at the water farthest from the sub's start (tools/cave.py) and
-; wanders between random cells. A ping it can hear (the trig block's LEN of
-; the way from it to the sub, under HEAR cells) sends it to where the sub
-; pinged, fast; when it gets there and finds nothing, it wanders again.
+; wanders between random cells, round the rock by the bug algorithm (head
+; for the target; blocked, follow the wall with its right hand on it until
+; it's nearer than where it met the wall and the way on is open). A ping
+; starts a wave of sound at the sub (if the hunter's even in earshot as the
+; crow flies: the trig block's LEN). When a wave reaches the hunter's cell,
+; it has heard: it swims fast down the wave's distances to where the sound
+; came from, the shortest way. Finding nothing there, it wanders again.
 ; The sub only sees it in a ping: a ray that crosses it leaves a blip
 ; (h_blipx, h_blipy) for BLIP_T frames, where it was. On the sub's screen,
 ; touching the sub is the end (s_event 5).
@@ -19,7 +20,7 @@
 ;   hun_init    at the start of a dive
 ;   son_hunt    a frame: swim, and the news (s_event 5 caught, 6 it came
 ;               into the sub's screen)
-;   hun_hear    at a ping: can it hear the sub?
+;   hun_hear    at a ping: a wave from the sub, if the hunter could hear it
 ;   hun_spot    a ray reached it (s_event 7, the first time: a contact)
 
 h_wx     = $27E3   ; its world cell
@@ -44,18 +45,21 @@ h_lx     = $27F4
 h_ly     = $27F5
 h_x      = $27F6   ; where it is on its screen (160ths, lines)
 h_y      = $27F7
-h_t0     = $27F8   ; son_wcell's cell
+h_t0     = $27F8   ; fld_cell's cell
 h_t1     = $27F9
+h_t2     = $7017   ; (the cart's RAM) hu_free's field byte
+h_wait   = $7018   ; frames a hunt has had no way down the wave
 h_dist   = $27FA   ; cells to the target (a walk: x + y)
 h_onscr  = $27FB   ; 1 while it's in the sub's screen
 h_dcx    = $27FC   ; the cell it's drawn in (for the rays)
 h_dcy    = $27FD
 h_p      = $27FE   ; the ways toward the target: the longer, the shorter
 h_q      = $27FF   ; ($FF: none)
+h_heard  = $7016   ; (the cart's RAM) the wave it heard last (w_id)
 
 N_WANDER = 20      ; frames a cell, wandering (24 lines a second)
 N_HUNT   = 7       ; and hunting (a little slower than the sub)
-HEAR     = 48      ; cells: how far it hears a ping
+HEAR     = 48      ; cells: how far a ping carries (by the way through)
 BLIP_T   = 60      ; frames a blip shows
 FOLLOW_MAX = 250   ; cells along a wall before it gives up on the target
 MU_N     = $0434   ; the divider: N / D = Q
@@ -77,78 +81,42 @@ hun_init
     sta h_blipt
     sta h_seen
     sta h_onscr
+    sta h_heard
     lda #N_WANDER
     sta h_n
     jmp hu_target
 
-; the world cell (h_t0, h_t1): its code in A (off the world: rock)
-son_wcell
+; the world cell (h_t0, h_t1): its sound field byte in A (off the world:
+; rock)
+fld_cell
     lda h_t0
     cmp #WORLD_W
-    bcs wc_rock
-    lda h_t1
-    cmp #WORLD_H
-    bcs wc_rock
+    bcs fc_rock
     ldx h_t1
-    ldy h_t0
-    lda wy_scr,x
-    clc
-    adc wx_sc,y
-    cmp s_scr
-    bne wc_rom
-    ; the sub's screen: the map
-    lda wy_l,x
-    tax
-    lda map_lo,x
+    cpx #WORLD_H
+    bcs fc_rock
+    lda fld_lo,x
     sta s_cp
-    lda map_hi,x
-    sta s_cp+1
-    lda wx_l,y
-    tay
-    lda (s_cp),y
-    rts
-wc_rom
-    ; another screen: its bank
-    tax
-    lda scr_bank,x
-    sta currentbank
-    sta BANKSEL
-    lda scr_lo,x
-    sta s_cp
-    lda scr_hi,x
-    sta s_cp+1
-    ldx h_t1
-    lda wy_l,x
-    tax
-    lda s_cp
-    clc
-    adc row40_lo,x
-    sta s_cp
-    lda s_cp+1
-    adc row40_hi,x
+    lda fld_hi,x
     sta s_cp+1
     ldy h_t0
-    lda wx_l,y
-    tay
     lda (s_cp),y
     rts
-wc_rock
-    lda #SH_ROCK*4
+fc_rock
+    lda #W_ROCK
     rts
 
-; code A: carry set if the hunter can swim there (water, a prize)
+; field byte A: carry set if the hunter can swim there (not rock)
 hu_pass
-    beq hp_yes
-    and #$FC
-    cmp #SH_PRIZE*4
-    beq hp_yes
-    clc
-    rts
-hp_yes
+    cmp #W_ROCK
+    beq hp_no
     sec
     rts
+hp_no
+    clc
+    rts
 
-; way A from the hunter's cell: carry set if it's open
+; way A from the hunter's cell: carry set if it's open; A its field byte
 hu_free
     tax
     lda h_wx
@@ -159,8 +127,11 @@ hu_free
     clc
     adc ddy,x
     sta h_t1
-    jsr son_wcell
-    jmp hu_pass
+    jsr fld_cell
+    sta h_t2
+    jsr hu_pass
+    lda h_t2
+    rts
 
 ; a new target to wander to: a random cell, open water if 8 tries find it
 hu_target
@@ -186,7 +157,7 @@ ht_yok
     sta h_t1
     lda h_tx
     sta h_t0
-    jsr son_wcell
+    jsr fld_cell
     jsr hu_pass
     bcs ht_done
     dec h_steps
@@ -347,6 +318,73 @@ hu_off
 
 ; which way next (h_dir), at a cell
 hu_choose
+    ; its cell's field byte: has a wave reached it?
+    lda h_wx
+    sta h_t0
+    lda h_wy
+    sta h_t1
+    jsr fld_cell
+    sta h_dist
+    cmp #128
+    bcs hc_nowave
+    lda h_state
+    bne hc_hunt
+    lda w_id
+    cmp h_heard
+    beq hc_wander
+    ; heard: hunt
+    sta h_heard
+    lda #1
+    sta h_state
+    lda #N_HUNT
+    sta h_n
+hc_hunt
+    ; down the wave: the way to a cell one nearer the sound
+    lda #0
+    sta h_wait
+    lda h_dist
+    bne hc_down
+    jsr hu_arrive
+    lda #$FF
+    sta h_dir
+    rts
+hc_down
+    ldy #3
+hc_dl
+    sty h_p
+    tya
+    jsr hu_free
+    bcc hc_dn
+    clc
+    adc #1
+    cmp h_dist
+    beq hc_dtake
+hc_dn
+    ldy h_p
+    dey
+    bpl hc_dl
+    lda #$FF
+    sta h_dir
+    rts
+hc_dtake
+    lda h_p
+    sta h_dir
+    rts
+hc_nowave
+    ; no wave here: hunting, it waits a while (a new wave may be coming),
+    ; then gives up and wanders
+    lda h_state
+    beq hc_wander
+    lda #$FF
+    sta h_dir
+    inc h_wait
+    lda h_wait
+    cmp #8
+    bcc hc_wout
+    jsr hu_arrive
+hc_wout
+    rts
+hc_wander
     ; the ways to the target and how far it is
     ldx #$FF
     lda h_tx
@@ -497,8 +535,9 @@ hu_arrive
     sta h_n
     jmp hu_target
 
-; a ping: the sub's world cell, and the trig block's length of the way to
-; it; under HEAR cells, the hunter heads there, fast
+; a ping: the sub's world cell, and the trig block's length of the
+; straight line to the hunter. The sound goes round the rock, so it can't
+; carry farther than that: out of earshot even so, no wave
 hun_hear
     ldx s_sx
     lda scr_x40,x
@@ -538,16 +577,7 @@ hun_hear
     lda MU_LEN
     cmp #HEAR
     bcs hh_far
-    lda h_t0
-    sta h_tx
-    lda h_t1
-    sta h_ty
-    lda #1
-    sta h_state
-    lda #N_HUNT
-    sta h_n
-    lda #0
-    sta h_mode
+    jmp wave_start
 hh_far
     rts
 

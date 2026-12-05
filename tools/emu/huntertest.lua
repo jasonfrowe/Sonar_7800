@@ -1,8 +1,8 @@
 -- The hunter, headless (tools/test_hunter.sh): it starts far from the sub
 -- and doesn't hear a ping from the start; it wanders; brought near (a water
 -- cell in the start screen, in the open, with a clear line to the sub), a
--- ping draws it (it hears, a ray catches it: the blip), and it reaches the
--- sub. Prints each check and "result <passed> <of>".
+-- ping draws it (the sound's wave reaches it, a ray catches it: the blip),
+-- and it reaches the sub. Prints each check and "result <passed> <of>".
 -- RAM: s_scr $27D8, h_wx $27E3, h_wy $27E4, h_dir $27E5, h_prog $27E6,
 -- h_mode $27E8, h_state $27ED, h_blipt $27F1, h_scr $27F3; gover (BASIC's
 -- k) $F0.
@@ -46,7 +46,7 @@ local function check(name, ok)
   total = total + 1; if ok then pass = pass + 1 end
   print(string.format("check %s: %s", name, ok and "ok" or "FAILED"))
 end
-local f, step, t0, h0x, h0y, blip = 0, "title", 0, 0, 0, false
+local f, step, t0, h0x, h0y, blip, heard = 0, "title", 0, 0, 0, false, false
 emu.register_frame_done(function()
   f = f + 1
   local mm, held = m(), {}
@@ -62,8 +62,10 @@ emu.register_frame_done(function()
     end
   elseif step == "ping1" then
     if dt < 4 then held["P1 Button 1"] = true end
-    if dt == 10 then check("a ping from the start isn't heard", mm:read_u8(0x27ED) == 0) end
+    if dt > 4 and dt < 300 and mm:read_u8(0x27ED) ~= 0 then heard = true end
+    if dt == 300 then check("a ping from the start isn't heard", not heard) end
     if dt == 400 then
+      heard = false
       local x, y = mm:read_u8(0x27E3), mm:read_u8(0x27E4)
       check("it wanders", x ~= h0x or y ~= h0y)
       print(string.format("frame %d: the hunter at (%d, %d)", f, x, y))
@@ -75,7 +77,10 @@ emu.register_frame_done(function()
     end
   elseif step == "ping2" then
     if dt >= 30 and dt < 34 then held["P1 Button 1"] = true end
-    if dt == 40 then check("a ping nearby is heard", mm:read_u8(0x27ED) == 1) end
+    if dt > 34 and not heard and mm:read_u8(0x27ED) == 1 then
+      heard = true; check("a ping nearby is heard", true)
+      print(string.format("frame %d: heard, %d frames after the ping", f, dt - 30))
+    end
     if dt > 34 and mm:read_u8(0x27F1) > 0 and not blip then blip = true; snap() end
     if mm:read_u8(0xF0) ~= 0 then
       check("a ray catches it (the blip)", blip)
@@ -83,6 +88,7 @@ emu.register_frame_done(function()
       print(string.format("frame %d: caught, %d frames after the ping", f, dt - 30)); snap()
       print(string.format("result %d %d", pass, total)); manager:machine():exit()
     elseif dt > 900 then
+      if not heard then check("a ping nearby is heard", false) end
       check("a ray catches it (the blip)", blip)
       check("it reaches the sub", false)
       print(string.format("result %d %d", pass, total)); manager:machine():exit()

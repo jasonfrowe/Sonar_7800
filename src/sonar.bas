@@ -7,16 +7,16 @@
  rem **
  rem ** The world (caves/world.txt, tools/cave.py: gen/world*.asm) is a grid
  rem ** of screens; asm/sonar.asm has the screen's tile map, the sub, the
- rem ** ping ring, the fade and the status line; asm/hunter.asm the hunter,
- rem ** far away at first, that hunts by sound. The sounds are the TIA's,
- rem ** for now.
+ rem ** ping ring, the fade and the status line; asm/wave.asm sound that
+ rem ** travels through the water; asm/hunter.asm the hunter, far away at
+ rem ** first, that hunts by sound. The sounds are the TIA's, for now.
 
- rem ** 144K SuperGame (as Man Yells at Cloud, Cosmic Arc II): bank 1 fixed
- rem ** at $4000 (the code, the world's tables), banks 2-8 switched in at
- rem ** $8000 (the world's screens: asm/sonar.asm's son_load switches them
- rem ** in), bank 9 fixed at $C000 (the graphics, where MARIA can always
- rem ** read them).
- set romsize 144k
+ rem ** 128K SuperGame with 16K of RAM at $4000 (the sound field: wave.asm).
+ rem ** Banks 1-7 switched in at $8000: the world's screens (son_load and
+ rem ** wave_init switch them in). Bank 8, fixed at $C000: all the code (it
+ rem ** switches $8000 itself) and the graphics (where MARIA can always read
+ rem ** them). Bank 1 starts the program: it goes straight to bank 8.
+ set romsize 128kRAM
  displaymode 320A
  set zoneheight 8
  set screenheight 192
@@ -24,12 +24,7 @@
  characterset menufont
  alphachars ASCII
 
- BACKGRND = $00
- rem ** P0: the cave and the title (sonar green), P1: the sub and text,
- rem ** P2: warnings (red)
- P0C2 = $C8
- P1C2 = $0E
- P2C2 = $34
+ goto start
 
  rem ** (w, x, y, z belong to asm/sonar.asm: its zero-page pointers)
  dim tmp = a
@@ -60,6 +55,35 @@
  dim hblipx = $27EF
  dim hblipy = $27F0
  dim hblipt = $27F1
+
+ rem =====================================================================
+ rem ** Banks 1-7: the world's screens (tools/cave.py: 17 to a bank)
+ rem =====================================================================
+ inline world1.asm
+ bank 2
+ inline world2.asm
+ bank 3
+ inline world3.asm
+ bank 4
+ inline world4.asm
+ bank 5
+ inline world5.asm
+ bank 6
+ inline world6.asm
+ bank 7
+ inline world7.asm
+
+ rem =====================================================================
+ rem ** Bank 8 (fixed at $C000): the code and the graphics
+ rem =====================================================================
+ bank 8
+start
+ BACKGRND = $00
+ rem ** P0: the cave and the title (sonar green), P1: the sub and text,
+ rem ** P2: warnings and the hunter (red)
+ P0C2 = $C8
+ P1C2 = $0E
+ P2C2 = $34
 
  rem ** The math unit ($043F reads $A1) and its trig block ($042F, $A2)
  asm
@@ -128,6 +152,7 @@ gameloop
  asm
  jsr son_move
  jsr son_tick
+ jsr wave_tick
  jsr son_hunt
 end
  if sevent then gosub event
@@ -243,33 +268,13 @@ nomathloop
  goto nomathloop
 
  inline sonar.asm
+ inline wave.asm
  inline hunter.asm
  inline world.asm
 
- rem =====================================================================
- rem ** Banks 2-8: the world's screens (tools/cave.py: 17 to a bank)
- rem =====================================================================
- bank 2
- inline world2.asm
- bank 3
- inline world3.asm
- bank 4
- inline world4.asm
- bank 5
- inline world5.asm
- bank 6
- inline world6.asm
- bank 7
- inline world7.asm
- bank 8
- inline world8.asm
-
- rem =====================================================================
- rem ** Bank 9 (fixed at $C000): the graphics. The tiles first: a map's
- rem ** codes count from the start of the graphics block, so tile codes
- rem ** 0-91 are the tiles (tools/gfx.py), and the font's follow
- rem =====================================================================
- bank 9
+ rem ** The graphics. The tiles first: a map's codes count from the start
+ rem ** of the graphics block, so tile codes 0-91 are the tiles
+ rem ** (tools/gfx.py), and the font's follow
  incgraphic gfx/tiles.png 320A
  incgraphic gfx/menufont.png 320A
  incgraphic gfx/sub_r.png 320A
