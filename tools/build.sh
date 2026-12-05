@@ -12,7 +12,7 @@ BASDIR="$ROOT/tools/7800basic"
 WORK="$ROOT/build/work"
 PATH="$HOME/.wasmtime/bin:$PATH"
 
-# the graphics (src/gfx) and the cave (src/gen/cave.asm), from their tools
+# the graphics (src/gfx) and the world (src/gen/world*.asm), from their tools
 python3 "$ROOT/tools/gfx.py"
 python3 "$ROOT/tools/cave.py"
 

@@ -13,10 +13,11 @@ echo. Every ping is a noise, and noises draw them in.
 grows. It runs in [js7800_astrocart](https://github.com/jasonfrowe/js7800_astrocart),
 an Atari 7800 emulator with the AstroCart's math unit.
 
-**Status:** prototype. Steer the sub through the first cave with the
-stick; button 1 pings. The ring of rays lights the walls as it reaches
+**Status:** prototype. Dive from the surface into a world of 4 x 3
+interconnected caves, find the 8 prizes and bring them back up. Steer with
+the stick; button 1 pings. The ring of rays lights the walls as it reaches
 them, and they fade back to dark within a few seconds: keep pinging. Next:
-the world, a big map of interconnected caves (a 144K supercart). See
+something hunting by sound, and decoys to fool it. See
 [docs/DESIGN.md](docs/DESIGN.md) for the decisions and the plan.
 
 ## Why the math unit
@@ -37,6 +38,8 @@ Needs [wasmtime](https://wasmtime.dev) (7800basic is vendored in
 ```sh
 tools/build.sh      # -> build/sonar.a78 (math unit header set)
 tools/test_ping.sh  # a bot pings in the cave, headless (the a7800 fork)
+tools/test_world.sh # through a passage, a prize picked up and returned
+tools/makeworld.py  # a new draft of caves/world.txt (--seed N), to edit by hand
 tools/play.sh       # run it in the a7800 fork
 ```
 
@@ -47,13 +50,15 @@ branch has the math unit and its trig block.
 | Path | |
 |---|---|
 | `src/sonar.bas` | The game (7800basic): the title, the main loop, the sounds |
-| `src/asm/sonar.asm` | The cave's tile map, the sub, the ping's rays, the fade |
+| `src/asm/sonar.asm` | The screen's tile map and loader, the sub, the ping's rays, the fade, the prizes, the status line |
 | `src/gfx/` | Graphics, made by `tools/gfx.py` (committed) |
-| `src/gen/cave.asm` | The cave, made by `tools/cave.py` |
-| `caves/*.txt` | The caves, drawn as text |
-| `tools/gfx.py` | The wall tiles (19 shapes x 4 brightness levels) and the sub, drawn in code |
-| `tools/cave.py` | A cave to its tile shapes |
-| `tools/test_ping.sh`, `tools/emu/pingtest.lua` | Headless test: into the cave, ping, move, ping |
+| `src/gen/world*.asm` | The world, made by `tools/cave.py`: the tables (bank 1), the screens (banks 2-8) |
+| `caves/world.txt` | The world, drawn as text: a grid of 40 x 23 screens |
+| `tools/makeworld.py` | A first draft of the world (seeded caves, a shaft from the surface, the prizes) |
+| `tools/gfx.py` | The tiles (wall outlines at 4 brightness levels, a prize, the surface) and the sub, drawn in code |
+| `tools/cave.py` | The world to its screens and tiles |
+| `tools/test_ping.sh`, `tools/emu/pingtest.lua` | Headless test: dive, ping, move, ping |
+| `tools/test_world.sh`, `tools/emu/worldtest.lua` | Headless test: through a passage, a prize picked up and returned |
 | `docs/DESIGN.md` | The design: the idea, open questions, the prototype |
 | `docs/MATHUNIT.md` | The AstroCart math unit (version 2), for reference |
 | `tools/build.sh`, `tools/play.sh` | Build and run |

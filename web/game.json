@@ -2,7 +2,7 @@
   "slug": "sonar",
   "title": "Sonar 7800",
   "title_accent": "7800",
-  "tagline": "A submarine in a pitch-black cave, where every ping lights the walls: an Atari 7800 game for the AstroCart (in development)",
+  "tagline": "Dive into the dark, find the prizes, bring them to the surface: every ping lights the walls. An Atari 7800 game for the AstroCart (in development)",
   "rom": "build/sonar.a78",
   "build": "tools/build.sh",
   "ready": "Press Z to dive in, then Z to ping. Click or press a key for sound.",
@@ -16,14 +16,18 @@
       "[Z]"
     ],
     [
+      "Return prizes",
+      "rise to the surface"
+    ],
+    [
       "Back to the title",
       "[F3] Reset"
     ]
   ],
   "about": [
-    "A small submarine in a pitch-black underwater cave. The map is invisible: press fire and a sonar ping casts rays outward, and the walls they hit glow for a moment and fade. Things move in the dark, and you only know them by the echo. Every ping is a noise, and noises draw them in.",
+    "A small submarine in pitch-black underwater caves. The map is invisible: press fire and a sonar ping casts rays outward, and the walls they hit glow for a moment and fade. Dive from the surface, find the prizes hidden through the caves, and bring them back up.",
     "Built for the AstroCart's math unit: its CORDIC block turns each ping's rays, and its divider finds where they meet the walls.",
-    "A prototype: one cave, the sub and the ping. Next comes a world of interconnected caves, then something hunting in the dark. This page follows the repository's main branch; <a href=\"https://github.com/jasonfrowe/Sonar_7800/blob/main/docs/DESIGN.md\">the design</a> says where it's going."
+    "A prototype: 4 x 3 caves and 8 prizes. Next comes something hunting in the dark, and decoys to fool it. This page follows the repository's main branch; <a href=\"https://github.com/jasonfrowe/Sonar_7800/blob/main/docs/DESIGN.md\">the design</a> says where it's going."
   ],
   "repo": "https://github.com/jasonfrowe/Sonar_7800",
   "image": "docs/sonar_title.png"

@@ -17,40 +17,58 @@ black. The sound does most of the work, which plays to POKEY.
 
 | | |
 |---|---|
-| **The goal** | Reach the cave's exit. (Black boxes to collect, optional, later.) |
+| **The goal** | Dive from the surface, find the prizes hidden in the caves, and bring them back up: a prize counts when the sub carries it to the surface. |
 | **What a ping costs** | Noise: hunters head for where you last pinged. No cooldown or meter. |
 | **What stays on screen** | Nothing for long: a lit wall is bright for about a second, dotted for another, then a faint trace for a few seconds, then dark again. You have to keep pinging (and keep being heard). Anything that moves is only seen in a fresh ping. |
 | **Passive sonar** | Hold button 2 to listen: the bearings of nearby noises, without making one. |
 | **The hunter** | Blind, hunts by sound: slow while searching, fast once it hears you. |
+| **Countermeasures** | When the hunters come: decoys (a noise that isn't you), and other things the sub can drop or fire, so being heard isn't always the end. |
 | **The world** | Interconnected caves, a screen each, joined where the water reaches a screen's edge: a big world to explore (flip-screen). Hand-made, drawn as text. |
 | **Cartridge** | 144K SuperGame from the start: bank 1 the code ($4000), banks 2-8 the world, creatures and music ($8000, switched), bank 9 the graphics ($C000). |
 | **Display** | 320A, one colour: green phosphor on black, like a real sonar scope. |
 
 ## How it draws
 
-**The cave is a tile map in RAM** (40 x 24 cells of 8 x 8 pixels, $2200,
-960 bytes), drawn with 7800basic's `plotmap`: MARIA reads the map live, so
-changing a byte changes the screen, and the screen costs the same however
-many cells are lit.
+**The world is a grid of screens** (4 x 3 for now; room for over 100).
+`caves/world.txt` draws it all as one text map (`#` rock, `.` water, `~`
+the surface, a space the air above it, `P` a prize, `S` the start), so the
+openings between screens always line up: water at a screen's edge is a way
+through. `tools/makeworld.py` made the first draft (seeded cellular-
+automaton caves, joined into one cave the sub fits through, a shaft down
+from the surface, a prize in each far screen); edit it by hand.
+`tools/cave.py` cuts it into screens of 40 x 23 cells and works out each
+cell's tile (edge cells see the next screen's cells, so outlines join up):
+the screens go in banks 2-8, 920 bytes each, 17 to a bank; the tables (each
+screen's bank and address, the prizes, the start) in bank 1.
+
+**The screen is a tile map in RAM** (40 x 23 cells of 8 x 8 pixels, $2200),
+drawn with 7800basic's `plotmap`: MARIA reads the map live, so changing a
+byte changes the screen, and the screen costs the same however many cells
+are lit. Entering a screen copies its 920 bytes from its bank (`son_load`),
+dark, and takes out the prizes already collected. The map holds everything
+the game tests (rock, prizes, the surface), so the world's ROM is only read
+on the way in. Row 23 is the status line: held, returned, the cave.
 
 **Wall tiles follow the rock.** Each rock cell next to water gets an
 outline on its sides that face water, with rounded corners where two such
 sides meet (and a small corner for rock that only touches water
-diagonally): 19 shapes, from `tools/cave.py`.
+diagonally): 19 shapes. Then a prize (a diamond), the surface (a wave,
+always lit: it's daylight) and solid rock (never drawn).
 
 **Brightness is dot density.** 320A has one colour per object, and a map
 row is one object, so a cell's brightness is its tile: 3 a thick solid
 outline, 2 a dotted one, 1 a sparse speckle, 0 nothing. A tile code is
 `shape * 4 + level`, so lighting a cell is `code | 3` and fading it is
-`code - 1`. Fading walks the map a row at a time (a pass is 48 frames):
+`code - 1`. Fading walks the map a row at a time (a pass is 46 frames):
 levels 3 and 2 dim every pass, level 1 every fourth (`FADE_OUT`), to dark.
 
 **The ping is a ring.** 64 rays leave the sub together, a step (4 pixels)
 a frame, so the ping spreads outward and near walls light first, far ones
 later: the echo's delay for free. A ray that reaches a wall lights it, and
 brightens the wall cells beside it a little (it fills the gaps between
-rays). The fan of rays is turned by a random angle each ping, so pings
-fill in different cells.
+rays); a prize glints as the ring passes over it. The fan of rays is turned
+by a random angle each ping, so pings fill in different cells. Rays stop at
+the screen's edge: the next cave is a mystery until you go through.
 
 ## The math unit's part
 
@@ -71,22 +89,12 @@ fill in different cells.
 1. **Prototype** *(done)*: one cave as a tile map with its edge tiles, the
    sub with a little momentum, the ping ring lighting the walls, the fade,
    the ping and echo sounds, a headless test.
-2. **The world.** Interconnected caves, flip-screen:
-   - Drawn as one big text map (`caves/world.txt`, a grid of 40 x 24
-     screens), so the openings between screens always line up: water at a
-     screen's edge is a way through. `tools/cave.py` cuts it into screens
-     and works out each cell's tile shape (edge cells see their neighbours
-     in the next screen).
-   - Each screen's shapes (960 bytes, or packed: most cells are water or
-     solid rock) in banks 2-8. Entering a screen copies it to the map in
-     RAM, dark; the sub comes in at the opposite edge.
-   - Rays stop at the screen's edge; the next cave is a mystery until you
-     go through.
-   - Later: a chart of the screens you've visited (Select), and sealed
-     passages that open.
-3. **Something to find, something hunting.** A goal across the world (the
-   way out to the surface, black boxes from a lost sub, ...), and the
-   hunter that heads for your pings. The exit as a single cell goes.
+2. **The world** *(started)*: 4 x 3 screens, flip-screen, prizes to
+   collect and return to the surface, the status line. Next: a chart of
+   the screens visited (Select); sealed passages that open; packing the
+   screens (most cells are water or solid rock) on the way to 100 screens.
+3. **Something hunting.** The hunter that heads for your pings, and the
+   countermeasures: decoys first (a noise somewhere else), then others.
 4. **Feel** *(to revisit)*: the fade's and the ring's speeds, the sub's
    handling, the hunter's hearing; passive listening.
 5. **The game** *(to revisit)*: the world's caves, more creatures that hunt
@@ -104,9 +112,10 @@ alternative, at the cost of the fixed bank there.
 
 | | |
 |---|---|
-| `$2200-$25BF` | the cave's tile map (40 x 24), read by MARIA |
+| `$2200-$2597` | the screen's tile map (40 x 23), read by MARIA |
+| `$2598-$25BF` | the status line (40 character codes), read by MARIA |
 | `$25C0-$27BF` | the ping's 64 rays: x, y, dx, dy (8.8 each) |
-| `$27C0-$27FF` | the sub, the ping, the fade, the sound |
+| `$27C0-$27E2` | the sub, the ping, the fade, the screen, the prizes (a bit each, up to 32), a test's warp |
+| zero page `w`-`z` | the assembly's pointers (BASIC must not use them) |
 
 (The 144K cart adds no RAM: see "Memory, later".)
-| zero page `w`-`z` | the assembly's pointers (BASIC must not use them) |

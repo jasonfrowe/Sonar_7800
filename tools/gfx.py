@@ -8,7 +8,8 @@ nothing installed.
               cell's sides that face water (1 top, 2 right, 4 bottom, 8
               left), with rounded corners where two such sides meet; 16-19
               rock touching water only at a corner (top-right, bottom-right,
-              bottom-left, top-left); 20 the exit's beacon. Level 3 a thick
+              bottom-left, top-left); 20 a prize; 21 the surface (always
+              lit); 22 solid rock or air (never drawn). Level 3 a thick
               solid outline, 2 a dotted one, 1 a sparse speckle, 0 nothing.
   sub_r.png   the submarine, facing right (16x8)
   sub_l.png   and left
@@ -24,7 +25,8 @@ ROOT = Path(__file__).resolve().parent.parent
 GFX = ROOT / "src" / "gfx"
 
 T, R, B, L = 1, 2, 4, 8
-NSHAPES = 21          # 0 water, 1-15 sides, 16-19 inner corners, 20 the exit
+NSHAPES = 23          # 0 water, 1-15 sides, 16-19 inner corners, 20 a prize,
+                      # 21 the surface, 22 rock (blank)
 
 
 def png(path, rows):
@@ -85,7 +87,7 @@ def outline(shape):
 
 
 def beacon(level):
-    """the exit: a diamond that grows with the level"""
+    """a prize: a diamond that grows with the level"""
     px = set()
     size = {1: 0, 2: 1, 3: 3}[level]
     for y in range(8):
@@ -98,9 +100,12 @@ def beacon(level):
 
 def glyph(shape, level):
     g = [[0] * 8 for _ in range(8)]
-    if shape == 0 or level == 0:
+    if shape in (0, 22) or (level == 0 and shape != 21):
         return g
-    if shape == 20:
+    if shape == 21:
+        # the surface: a wave along the cell's top (any level: it's daylight)
+        px = {(x, 1 + (0 if x % 8 in (2, 3, 4) else 1 if x % 8 in (1, 5) else 2)) for x in range(8)}
+    elif shape == 20:
         px = beacon(level)
     else:
         near, thick = outline(shape)

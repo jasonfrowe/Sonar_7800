@@ -1,23 +1,31 @@
-; Sonar: the cave, the sub, the ping and the fade (docs/DESIGN.md).
+; Sonar: the world's screens, the sub, the ping, the fade and the status
+; line (docs/DESIGN.md).
 ;
-; The cave's tile map is RAM at $2200 (40 x 24), which MARIA reads live
+; The screen's tile map is RAM at $2200 (40 x 23), which MARIA reads live
 ; (sonar.bas plots it once with plotmap). A tile code is shape * 4 + level
-; (tools/gfx.py): lighting a cell is code | 3, fading it code - 1. Levels 3
-; and 2 dim a step every fade pass; level 1, the faint trace, lingers
-; FADE_OUT passes more before the cell goes dark again. gen/cave.asm has
-; each cell's shape (level 0).
+; (tools/gfx.py): shape 0 water, 1-19 rock by water, 20 a prize, 21 the
+; surface, 22 solid rock (never drawn). Lighting a cell is code | 3, fading
+; it code - 1: levels 3 and 2 dim a step every fade pass, level 1 every
+; FADE_OUT + 1th, to dark. The map holds everything the game tests (the
+; rock, the prizes, the surface): the world's ROM (gen/worldN.asm, banks
+; 2-8) is only read when the sub enters a screen.
 ;
 ; Coordinates: x in MARIA's 160ths (a cell is 4 wide), y in lines (a cell
 ; is 8 tall); both 8.8 fixed point (the low byte the fraction).
 ;
-;   son_init    the cave from gen/cave.asm, all dark; the sub at its start
+;   son_init    a new dive: the start screen, nothing collected
+;   son_load    screen A into the map, dark (its bank switched in to read it)
 ;   son_move    the sub: the stick (s_joy) pushes, the water drags, the
-;               rock stops it
+;               rock stops it; through a screen's edge to the next; picks
+;               up prizes, returns them at the surface (s_event)
 ;   son_ping    a ping: 64 rays leave the sub, turned by the trig block
-;   son_tick    a frame: the rays step on (lighting what they hit, s_hits
-;               the hits), and the fade dims a row every other frame
+;   son_tick    a frame: the rays step on (lighting what they reach, s_hits
+;               the walls), and the fade dims a row every other frame
+;   son_hud     the status line (row 23)
 
 MAP      = $2200
+ROWS     = 23
+HUD      = $2598   ; the status line: 40 character codes
 ; the rays: x, y and their steps, 8.8 (rxh = $FF: the ray's done)
 rxl      = $25C0
 rxh      = $2600
@@ -51,99 +59,201 @@ s_ftick  = $27D3
 s_face   = $27D4   ; 0 right, 1 left
 s_nxl    = $27D5   ; son_move's new position
 s_nxh    = $27D6
-s_pass   = $27D7   ; the fade's passes over the map (level 1 goes dark on
-                   ; every FADE_OUT + 1th)
+s_pass   = $27D7   ; the fade's passes over the map
+s_scr    = $27D8   ; the screen the sub is in
+s_sx     = $27D9   ; its column and row in the world
+s_sy     = $27DA
+s_held   = $27DB   ; prizes aboard
+s_back   = $27DC   ; prizes returned to the surface
+s_event  = $27DD   ; son_move's news (sonar.bas clears it): 1 a prize, 2
+                   ; prizes returned, 3 all of them, 4 a new screen
+s_got    = $27DE   ; [4] the prizes collected, a bit each
+s_warp   = $27E2   ; (for tests) a screen to load before the next move
+                   ; ($FF: none)
 s_mp     = $FC     ; zero page (BASIC's w, x): a map row
-s_cp     = $FE     ; (y, z): a cave row
+s_cp     = $FE     ; (y, z): the world's ROM
 
 MU_X     = $0420   ; the trig block: write X, Y, T; read XR, YR
 MU_Y     = $0422
 MU_T     = $0424
 MU_RND   = $043E
+BANKSEL  = $8000   ; SuperGame: the bank at $8000
 
 PING_STEPS = 90    ; 4 lines a step: 360 lines, past any wall
 STEP     = $0400   ; a ray's step: 4.0 lines
 ACCX     = 5       ; the stick's push a frame (1/256ths): x (160ths)
 ACCY     = 10      ; and y (lines: twice as fine)
-EXITCODE = 80
-FADE_OUT = 3       ; (a mask) level 1 lasts 3-4 passes: a pass is 48 frames
+FADE_OUT = 3       ; (a mask) level 1 lasts 3-4 passes: a pass is 46 frames
+SH_PRIZE = 20      ; shapes
+SH_SURF  = 21
+SH_ROCK  = 22
+TEXTBASE = menufont - tiles   ; the font's glyph 0, as a code (its glyph
+                              ; N is ASCII N: alphachars ASCII)
+CH_0     = 48                 ; characters
+CH_1     = 49
+CH_A     = 65
 
-; s_mp and s_cp to row A (0-23)
+; s_mp to map row A (0-22)
 son_rowptr
     tax
     lda map_lo,x
     sta s_mp
     lda map_hi,x
     sta s_mp+1
-    lda cave_lo,x
-    sta s_cp
-    lda cave_hi,x
-    sta s_cp+1
     rts
 
 son_init
     lda #0
-    sta s_t0
-si_row
-    lda s_t0
-    jsr son_rowptr
-    ldy #39
-si_cell
-    lda (s_cp),y
-    cmp #$FF
-    bne si_keep
-    lda #0
-si_keep
-    sta (s_mp),y
-    dey
-    bpl si_cell
-    inc s_t0
-    lda s_t0
-    cmp #24
-    bne si_row
-    lda #CAVE_SX*4+2
-    sta s_subx
-    lda #CAVE_SY*8+4
-    sta s_suby
-    lda #0
-    sta s_subxl
-    sta s_subyl
+    sta s_held
+    sta s_back
+    sta s_event
+    sta s_got
+    sta s_got+1
+    sta s_got+2
+    sta s_got+3
+    sta s_face
     sta s_vxl
     sta s_vxh
     sta s_vyl
     sta s_vyh
+    sta s_subxl
+    sta s_subyl
+    lda #$FF
+    sta s_warp
+    lda #START_X
+    sta s_subx
+    lda #START_Y
+    sta s_suby
+    lda #START_SCR
+    jmp son_load
+
+; screen A: its 920 bytes from the world's bank into the map (dark), the
+; prizes already collected taken out, the ping stopped
+son_load
+    sta s_scr
+    ldx #0
+sl_div
+    cmp #WORLD_COLS
+    bcc sl_divd
+    sbc #WORLD_COLS
+    inx
+    bne sl_div
+sl_divd
+    sta s_sx
+    stx s_sy
+    ldx s_scr
+    lda scr_bank,x
+    sta currentbank
+    sta BANKSEL
+    lda scr_lo,x
+    sta s_cp
+    lda scr_hi,x
+    sta s_cp+1
+    lda #<MAP
+    sta s_mp
+    lda #>MAP
+    sta s_mp+1
+    ldx #3             ; three pages, then the last 152 bytes
+    ldy #0
+sl_page
+    lda (s_cp),y
+    sta (s_mp),y
+    iny
+    bne sl_page
+    inc s_cp+1
+    inc s_mp+1
+    dex
+    bne sl_page
+sl_rest
+    lda (s_cp),y
+    sta (s_mp),y
+    iny
+    cpy #<(ROWS*40)
+    bne sl_rest
+    ; the prizes collected here
+    ldx #NPRIZES-1
+sl_prize
+    lda prz_scr,x
+    cmp s_scr
+    bne sl_pnext
+    jsr son_gotx
+    beq sl_pnext
+    stx s_t0
+    lda prz_cy,x
+    jsr son_rowptr
+    ldx s_t0
+    ldy prz_cx,x
+    lda #0
+    sta (s_mp),y
+sl_pnext
+    dex
+    bpl sl_prize
+    lda #0
     sta s_ping
     sta s_fade
-    sta s_hits
-    sta s_face
-    sta s_pass
     rts
 
-; A = 0 if the point (s_cx 160ths, s_cy lines) is water (or the exit)
-son_solid
+; A = prize X's collected bit (Z clear if it's collected); X kept
+son_gotx
+    txa
+    lsr
+    lsr
+    lsr
+    tay
+    txa
+    and #7
+    sta s_t1
+    lda s_got,y
+    ldy s_t1
+    and bitmask,y
+    rts
+
+; the cell at (s_cx 160ths, s_cy lines): its code in A, Y its column,
+; s_mp its row. Off the screen, the edge's cell (the way through to the
+; next screen)
+son_cell
+    lda s_cy
+    cmp #ROWS*8
+    bcc sc_yok
+    cmp #220
+    lda #0
+    bcs sc_y0
+    lda #ROWS*8-1
+sc_y0
+    sta s_cy
+sc_yok
     lda s_cx
     cmp #160
-    bcs ss_yes
+    bcc sc_xok
+    cmp #208
+    lda #0
+    bcs sc_x0
+    lda #159
+sc_x0
+    sta s_cx
+sc_xok
     lda s_cy
-    cmp #192
-    bcs ss_yes
     lsr
     lsr
     lsr
-    tax
-    lda cave_lo,x
-    sta s_cp
-    lda cave_hi,x
-    sta s_cp+1
+    jsr son_rowptr
     lda s_cx
     lsr
     lsr
     tay
-    lda (s_cp),y
+    lda (s_mp),y
+    rts
+
+; A = 0 if the point (s_cx, s_cy) is water: water, a prize, the surface
+son_solid
+    jsr son_cell
     beq ss_no
-    cmp #EXITCODE
+    lsr
+    lsr
+    cmp #SH_PRIZE
     beq ss_no
-ss_yes
+    cmp #SH_SURF
+    beq ss_no
     lda #1
     rts
 ss_no
@@ -151,6 +261,16 @@ ss_no
     rts
 
 son_move
+    ; (a test's warp)
+    lda s_warp
+    cmp #$FF
+    beq sm_stick
+    jsr son_load
+    lda #$FF
+    sta s_warp
+    lda #4
+    sta s_event
+sm_stick
     ; the stick
     lda s_joy
     and #4
@@ -237,6 +357,8 @@ sm_ygo
     sec
     sbc #3
     sta s_cx
+    lda s_suby
+    sta s_cy
     jsr son_solid
     bne sm_xhit
     lda s_nxl
@@ -266,16 +388,144 @@ sm_y
     sec
     sbc #3
     sta s_cy
+    lda s_subx
+    sta s_cx
     jsr son_solid
     bne sm_yhit
     lda s_nxl
     sta s_subyl
     lda s_nxh
     sta s_suby
-    rts
+    jmp sm_edges
 sm_yhit
     ldx #2
-    jmp sm_bounce
+    jsr sm_bounce
+
+    ; through a screen's edge: the next screen, the sub at its far side
+sm_edges
+    lda s_subx
+    cmp #2
+    bcs sm_ne
+    lda s_sx
+    beq sm_ne
+    lda #157
+    sta s_subx
+    lda s_scr
+    sec
+    sbc #1
+    jmp sm_go
+sm_ne
+    lda s_subx
+    cmp #158
+    bcc sm_nee
+    lda s_sx
+    cmp #WORLD_COLS-1
+    bcs sm_nee
+    lda #2
+    sta s_subx
+    lda s_scr
+    clc
+    adc #1
+    jmp sm_go
+sm_nee
+    lda s_suby
+    cmp #2
+    bcs sm_nn
+    lda s_sy
+    beq sm_nn
+    lda #ROWS*8-3
+    sta s_suby
+    lda s_scr
+    sec
+    sbc #WORLD_COLS
+    jmp sm_go
+sm_nn
+    lda s_suby
+    cmp #ROWS*8-2
+    bcc sm_cellat
+    lda s_sy
+    cmp #WORLD_ROWS-1
+    bcs sm_cellat
+    lda #2
+    sta s_suby
+    lda s_scr
+    clc
+    adc #WORLD_COLS
+sm_go
+    jsr son_load
+    lda #4
+    sta s_event
+
+    ; what the sub's in: a prize (pick it up), the surface (return them)
+sm_cellat
+    lda s_subx
+    sta s_cx
+    lda s_suby
+    sta s_cy
+    jsr son_cell
+    lsr
+    lsr
+    cmp #SH_PRIZE
+    beq sm_prize
+    cmp #SH_SURF
+    bne sm_out
+    lda s_held
+    beq sm_out
+    clc
+    adc s_back
+    sta s_back
+    lda #0
+    sta s_held
+    lda #2
+    ldx s_back
+    cpx #NPRIZES
+    bne sm_ev
+    lda #3
+sm_ev
+    sta s_event
+sm_out
+    rts
+sm_prize
+    ; (son_cell left Y on the column, s_mp on the row)
+    lda #0
+    sta (s_mp),y
+    sty s_t2
+    lda s_cy
+    lsr
+    lsr
+    lsr
+    sta s_t0
+    ldx #NPRIZES-1
+smp_find
+    lda prz_scr,x
+    cmp s_scr
+    bne smp_next
+    lda prz_cx,x
+    cmp s_t2
+    bne smp_next
+    lda prz_cy,x
+    cmp s_t0
+    beq smp_found
+smp_next
+    dex
+    bpl smp_find
+    rts
+smp_found
+    txa
+    lsr
+    lsr
+    lsr
+    tay
+    txa
+    and #7
+    tax
+    lda bitmask,x
+    ora s_got,y
+    sta s_got,y
+    inc s_held
+    lda #1
+    sta s_event
+    rts
 
 ; velocity X (0 x, 2 y): v -= v >> 5, rounded toward zero
 sm_drag
@@ -416,7 +666,7 @@ st_ray
     jmp st_next
 st_live
     stx s_ray
-    ; a step
+    ; a step (off the screen: the ray's done)
     lda rxl,x
     clc
     adc rdxl,x
@@ -434,7 +684,7 @@ st_live
     lda ryh,x
     adc rdyh,x
     sta ryh,x
-    cmp #192
+    cmp #ROWS*8
     bcs st_dead
     ; its cell
     lsr
@@ -447,13 +697,19 @@ st_live
     lsr
     sta s_cx
     tay
-    lda (s_cp),y
+    lda (s_mp),y
     beq st_next1
-    cmp #EXITCODE
-    beq st_exit
-    cmp #$FF
+    sta s_t0
+    lsr
+    lsr
+    cmp #SH_PRIZE
+    beq st_prize
+    cmp #SH_SURF
+    beq st_next1
+    cmp #SH_ROCK
     beq st_dead
     ; a wall: lit, and the walls beside it brighten a little
+    lda s_t0
     ora #3
     sta (s_mp),y
     inc s_hits
@@ -471,7 +727,7 @@ st_live
     jsr st_near
 st_nup
     lda s_cy
-    cmp #23
+    cmp #ROWS-1
     beq st_dead
     clc
     adc #1
@@ -483,7 +739,9 @@ st_dead
     lda #$FF
     sta rxh,x
     bne st_next
-st_exit
+st_prize
+    ; a prize glints as the ring passes over it
+    lda s_t0
     ora #3
     sta (s_mp),y
 st_next1
@@ -496,7 +754,7 @@ st_next
 st_fade
     ; the fade: a row every other frame, levels 3 and 2 down by one; on
     ; every fourth pass level 1 too, to dark (s_t2: the lowest level that
-    ; dims this pass)
+    ; dims this pass). The surface and the rock (codes 84 up) stay.
     inc s_ftick
     lda s_ftick
     and #1
@@ -514,6 +772,9 @@ st_flow
     ldy #39
 st_fcell
     lda (s_mp),y
+    beq st_fnext
+    cmp #SH_SURF*4
+    bcs st_fnext
     and #3
     cmp s_t2
     bcc st_fnext
@@ -526,7 +787,7 @@ st_fnext
     bpl st_fcell
     inc s_fade
     lda s_fade
-    cmp #24
+    cmp #ROWS
     bcc st_out
     lda #0
     sta s_fade
@@ -534,33 +795,109 @@ st_fnext
 st_out
     rts
 
-; the wall at column Y of the rows in s_mp, s_cp to level 2, if it's dimmer
+; the wall at column Y of the row in s_mp to level 2, if it's dimmer
 ; (Y may be off the row's ends: -1 or 40, left alone)
 st_near
     cpy #40
     bcs stn_out
-    lda (s_cp),y
-    beq stn_out
-    cmp #EXITCODE
-    bcs stn_out
     lda (s_mp),y
+    beq stn_out
+    cmp #SH_PRIZE*4
+    bcs stn_out
+    sta s_t1
     and #3
     cmp #2
     bcs stn_out
-    lda (s_cp),y
+    lda s_t1
+    and #$FC
     ora #2
     sta (s_mp),y
 stn_out
     rts
+
+; the status line: HELD n   RETURNED n/N   CAVE A1, or the end
+son_hud
+    lda s_back
+    cmp #NPRIZES
+    bne sh_play
+    ldx #39
+sh_won
+    lda hud_won,x
+    clc
+    adc #TEXTBASE
+    sta HUD,x
+    dex
+    bpl sh_won
+    rts
+sh_play
+    ldx #39
+sh_copy
+    lda hud_text,x
+    clc
+    adc #TEXTBASE
+    sta HUD,x
+    dex
+    bpl sh_copy
+    lda s_held
+    ldx #6
+    jsr sh_num
+    lda s_back
+    ldx #20
+    jsr sh_num
+    lda #NPRIZES
+    ldx #23
+    jsr sh_numl
+    lda s_sx
+    clc
+    adc #TEXTBASE+CH_A
+    sta HUD+33
+    lda s_sy
+    clc
+    adc #TEXTBASE+CH_1
+    sta HUD+34
+    rts
+; A (0-99) as two digits at HUD+X, HUD+X+1 (no leading zero)
+sh_num
+    ldy #0
+shn_10
+    cmp #10
+    bcc shn_1
+    sbc #10
+    iny
+    bne shn_10
+shn_1
+    clc
+    adc #TEXTBASE+CH_0
+    sta HUD+1,x
+    tya
+    beq shn_sp
+    clc
+    adc #TEXTBASE+CH_0
+    sta HUD,x
+shn_sp
+    rts
+; A (0-99) at HUD+X, left-aligned
+sh_numl
+    cmp #10
+    bcs sh_num
+    clc
+    adc #TEXTBASE+CH_0
+    sta HUD,x
+    rts
+
+; (HELD's digits at 6, RETURNED's at 20 and 23, the cave at 33)
+hud_text  .byte " HELD      RETURNED   /     CAVE        "
+hud_won   .byte "  ALL THE PRIZES ARE HOME. WELL DONE!   "
+bitmask   .byte 1,2,4,8,16,32,64,128
 
 ; the map's rows
 map_lo
     .byte <(MAP+0),<(MAP+40),<(MAP+80),<(MAP+120),<(MAP+160),<(MAP+200)
     .byte <(MAP+240),<(MAP+280),<(MAP+320),<(MAP+360),<(MAP+400),<(MAP+440)
     .byte <(MAP+480),<(MAP+520),<(MAP+560),<(MAP+600),<(MAP+640),<(MAP+680)
-    .byte <(MAP+720),<(MAP+760),<(MAP+800),<(MAP+840),<(MAP+880),<(MAP+920)
+    .byte <(MAP+720),<(MAP+760),<(MAP+800),<(MAP+840),<(MAP+880)
 map_hi
     .byte >(MAP+0),>(MAP+40),>(MAP+80),>(MAP+120),>(MAP+160),>(MAP+200)
     .byte >(MAP+240),>(MAP+280),>(MAP+320),>(MAP+360),>(MAP+400),>(MAP+440)
     .byte >(MAP+480),>(MAP+520),>(MAP+560),>(MAP+600),>(MAP+640),>(MAP+680)
-    .byte >(MAP+720),>(MAP+760),>(MAP+800),>(MAP+840),>(MAP+880),>(MAP+920)
+    .byte >(MAP+720),>(MAP+760),>(MAP+800),>(MAP+840),>(MAP+880)
