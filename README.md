@@ -8,6 +8,11 @@ fire and a sonar ping casts rays outward, and the walls they hit glow for a
 moment and fade. Things move in the dark, and you only know them by the
 echo. Every ping is a noise, and noises draw them in.
 
+**[▶ Play it in your browser](https://jasonfrowe.github.io/Sonar_7800/)**
+(keyboard or gamepad: the arrows, [Z] and [X]), from the main branch as it
+grows. It runs in [js7800_astrocart](https://github.com/jasonfrowe/js7800_astrocart),
+an Atari 7800 emulator with the AstroCart's math unit.
+
 **Status:** design. The ROM builds, checks for the math unit and shows a
 title. See [docs/DESIGN.md](docs/DESIGN.md) for the idea, the open
 questions and the first prototype.
@@ -46,6 +51,7 @@ branch has the math unit and its trig block.
 | `tools/build.sh`, `tools/play.sh` | Build and run |
 | `tools/a78math.py` | Sets the .a78 header's math unit bytes |
 | `tools/7800basic/` | 7800basic (Mike Saarna), vendored |
+| `web/game.json`, `.github/workflows/web.yml` | The browser player on GitHub Pages (js7800_astrocart's shared workflow) |
 
 ## Hardware
 
