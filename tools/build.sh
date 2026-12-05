@@ -12,12 +12,16 @@ BASDIR="$ROOT/tools/7800basic"
 WORK="$ROOT/build/work"
 PATH="$HOME/.wasmtime/bin:$PATH"
 
+# the graphics (src/gfx) and the cave (src/gen/cave.asm), from their tools
+python3 "$ROOT/tools/gfx.py"
+python3 "$ROOT/tools/cave.py"
+
 rm -rf "$WORK"
 mkdir -p "$WORK" "$ROOT/build"
 cp -R "$ROOT/src/." "$WORK/"
 # 7800basic turns an inline file's path into a symbol name, so a "/" in
 # it breaks the assembly: assembly files go flat into the work directory.
-cp "$ROOT"/src/asm/*.asm "$WORK/" 2>/dev/null || true
+cp "$ROOT"/src/asm/*.asm "$ROOT"/src/gen/*.asm "$WORK/"
 
 cd "$WORK"
 bas7800dir="$BASDIR" PATH="$BASDIR:$PATH" sh "$BASDIR/7800basic.sh" sonar.bas > build.log 2>&1 || true

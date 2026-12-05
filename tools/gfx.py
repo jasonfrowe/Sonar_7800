@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Sonar's graphics, drawn in code: writes src/gfx/*.png (320A: palette index
+1 is the ink, 0 the background). Standard library only, so the build needs
+nothing installed.
+
+  tiles.png   the cave's wall tiles, one 8x8 glyph each: code = shape * 4 +
+              level (docs/DESIGN.md). Shape 0 is water (blank); 1-15 a rock
+              cell's sides that face water (1 top, 2 right, 4 bottom, 8
+              left), with rounded corners where two such sides meet; 16-19
+              rock touching water only at a corner (top-right, bottom-right,
+              bottom-left, top-left); 20 the exit's beacon. Level 3 a thick
+              solid outline, 2 a dotted one, 1 a sparse speckle, 0 nothing.
+  sub_r.png   the submarine, facing right (16x8)
+  sub_l.png   and left
+"""
+
+from __future__ import annotations
+
+import struct
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+GFX = ROOT / "src" / "gfx"
+
+T, R, B, L = 1, 2, 4, 8
+NSHAPES = 21          # 0 water, 1-15 sides, 16-19 inner corners, 20 the exit
+
+
+def png(path, rows):
+    """rows of 0/1 pixels to a 1-bit palette PNG (0 black, 1 green: the ink)"""
+    h, w = len(rows), len(rows[0])
+    raw = b""
+    for r in rows:
+        bits = "".join(str(p) for p in r) + "0" * (-w % 8)
+        raw += b"\0" + bytes(int(bits[i:i + 8], 2) for i in range(0, len(bits), 8))
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    data = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 1, 3, 0, 0, 0))
+            + chunk(b"PLTE", bytes([0, 0, 0, 0, 255, 0])) + chunk(b"IDAT", zlib.compress(raw, 9))
+            + chunk(b"IEND", b""))
+    path.write_bytes(data)
+
+
+def rock_mask(shape):
+    """8x8: 1 where the cell is rock (water at rounded corners), and which
+    sides outside the cell are water"""
+    m = [[1] * 8 for _ in range(8)]
+    if 1 <= shape <= 15:
+        water = shape
+        r = 5.5
+        for (s1, s2, cx, cy) in ((T, L, r, r), (T, R, 7 - r, r), (B, R, 7 - r, 7 - r), (B, L, r, 7 - r)):
+            if water & s1 and water & s2:
+                for y in range(8):
+                    for x in range(8):
+                        inx = x < cx if cx == r else x > cx
+                        iny = y < cy if cy == r else y > cy
+                        if inx and iny and (x - cx) ** 2 + (y - cy) ** 2 > r * r:
+                            m[y][x] = 0
+    else:
+        water = 0
+        # an inner corner: a small bite of water at that corner
+        cx, cy = {16: (7.5, -0.5), 17: (7.5, 7.5), 18: (-0.5, 7.5), 19: (-0.5, -0.5)}[shape]
+        for y in range(8):
+            for x in range(8):
+                if (x - cx) ** 2 + (y - cy) ** 2 < 2.6 ** 2:
+                    m[y][x] = 0
+    return m, water
+
+
+def outline(shape):
+    """the outline (1 pixel) and the thick outline (2) of a rock shape"""
+    m, water = rock_mask(shape)
+
+    def wet(x, y):
+        if 0 <= x < 8 and 0 <= y < 8:
+            return not m[y][x]
+        return bool((y < 0 and water & T) or (x > 7 and water & R) or (y > 7 and water & B) or (x < 0 and water & L))
+    near = {(x, y) for y in range(8) for x in range(8)
+            if m[y][x] and any(wet(x + dx, y + dy) for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)))}
+    thick = set(near) | {(x + dx, y + dy) for (x, y) in near for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0))
+                         if 0 <= x + dx < 8 and 0 <= y + dy < 8 and m[y + dy][x + dx]}
+    return near, thick
+
+
+def beacon(level):
+    """the exit: a diamond that grows with the level"""
+    px = set()
+    size = {1: 0, 2: 1, 3: 3}[level]
+    for y in range(8):
+        for x in range(8):
+            d = abs(x - 3.5) + abs(y - 3.5)
+            if (level == 1 and d < 1.1) or (level > 1 and abs(d - size - 0.5) < 0.6) or (level == 3 and d < 1.1):
+                px.add((x, y))
+    return px
+
+
+def glyph(shape, level):
+    g = [[0] * 8 for _ in range(8)]
+    if shape == 0 or level == 0:
+        return g
+    if shape == 20:
+        px = beacon(level)
+    else:
+        near, thick = outline(shape)
+        if level == 3:
+            px = thick
+        elif level == 2:
+            px = {(x, y) for (x, y) in near if (x + y) % 2 == 0}
+        else:
+            px = {(x, y) for (x, y) in near if (x + 2 * y) % 4 == 0}
+        # (a small shape the pattern misses: every other pixel of it)
+        if not px:
+            px = set(sorted(near)[::2 if level == 2 else 4])
+    for (x, y) in px:
+        g[y][x] = 1
+    return g
+
+
+SUB = [
+    "......##........",
+    ".....####.......",
+    "..############..",
+    ".##############.",
+    "################",
+    ".##############.",
+    "..############..",
+    "................",
+]
+
+
+def main():
+    GFX.mkdir(parents=True, exist_ok=True)
+    gl = [glyph(s, lv) for s in range(NSHAPES) for lv in range(4)]
+    rows = [[p for g in gl for p in g[y]] for y in range(8)]
+    png(GFX / "tiles.png", rows)
+    sub = [[1 if c == "#" else 0 for c in r] for r in SUB]
+    png(GFX / "sub_r.png", sub)
+    png(GFX / "sub_l.png", [list(reversed(r)) for r in sub])
+    print(f"gfx: {len(gl)} tiles, the sub")
+
+
+if __name__ == "__main__":
+    main()

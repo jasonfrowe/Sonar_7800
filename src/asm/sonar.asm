@@ -1,0 +1,549 @@
+; Sonar: the cave, the sub, the ping and the fade (docs/DESIGN.md).
+;
+; The cave's tile map is RAM at $2200 (40 x 24), which MARIA reads live
+; (sonar.bas plots it once with plotmap). A tile code is shape * 4 + level
+; (tools/gfx.py): lighting a cell is code | 3, fading it code - 1, down to
+; level 1, the faint map. gen/cave.asm has each cell's shape (level 0).
+;
+; Coordinates: x in MARIA's 160ths (a cell is 4 wide), y in lines (a cell
+; is 8 tall); both 8.8 fixed point (the low byte the fraction).
+;
+;   son_init    the cave from gen/cave.asm, all dark; the sub at its start
+;   son_move    the sub: the stick (s_joy) pushes, the water drags, the
+;               rock stops it
+;   son_ping    a ping: 64 rays leave the sub, turned by the trig block
+;   son_tick    a frame: the rays step on (lighting what they hit, s_hits
+;               the hits), and the fade dims a row every other frame
+
+MAP      = $2200
+; the rays: x, y and their steps, 8.8 (rxh = $FF: the ray's done)
+rxl      = $25C0
+rxh      = $2600
+ryl      = $2640
+ryh      = $2680
+rdxl     = $26C0
+rdxh     = $2700
+rdyl     = $2740
+rdyh     = $2780
+NRAYS    = 64
+s_ping   = $27C0   ; steps the ring has left (0: no ping)
+s_fade   = $27C1   ; the row the fade dims next
+s_hits   = $27C2   ; walls the rays reached this frame (the echo)
+s_subxl  = $27C3   ; the sub's centre, 8.8
+s_subx   = $27C4
+s_subyl  = $27C5
+s_suby   = $27C6
+s_vxl    = $27C7   ; its velocity, 8.8, signed
+s_vxh    = $27C8
+s_vyl    = $27C9
+s_vyh    = $27CA
+s_joy    = $27CB   ; the stick: 1 up, 2 down, 4 left, 8 right
+s_ray    = $27CC
+s_cx     = $27CD
+s_cy     = $27CE
+s_t0     = $27CF
+s_t1     = $27D0
+s_t2     = $27D1
+s_dist   = $27D2   ; how far the ring has gone (steps)
+s_ftick  = $27D3
+s_face   = $27D4   ; 0 right, 1 left
+s_nxl    = $27D5   ; son_move's new position
+s_nxh    = $27D6
+s_mp     = $FC     ; zero page (BASIC's w, x): a map row
+s_cp     = $FE     ; (y, z): a cave row
+
+MU_X     = $0420   ; the trig block: write X, Y, T; read XR, YR
+MU_Y     = $0422
+MU_T     = $0424
+MU_RND   = $043E
+
+PING_STEPS = 90    ; 4 lines a step: 360 lines, past any wall
+STEP     = $0400   ; a ray's step: 4.0 lines
+ACCX     = 5       ; the stick's push a frame (1/256ths): x (160ths)
+ACCY     = 10      ; and y (lines: twice as fine)
+EXITCODE = 80
+
+; s_mp and s_cp to row A (0-23)
+son_rowptr
+    tax
+    lda map_lo,x
+    sta s_mp
+    lda map_hi,x
+    sta s_mp+1
+    lda cave_lo,x
+    sta s_cp
+    lda cave_hi,x
+    sta s_cp+1
+    rts
+
+son_init
+    lda #0
+    sta s_t0
+si_row
+    lda s_t0
+    jsr son_rowptr
+    ldy #39
+si_cell
+    lda (s_cp),y
+    cmp #$FF
+    bne si_keep
+    lda #0
+si_keep
+    sta (s_mp),y
+    dey
+    bpl si_cell
+    inc s_t0
+    lda s_t0
+    cmp #24
+    bne si_row
+    lda #CAVE_SX*4+2
+    sta s_subx
+    lda #CAVE_SY*8+4
+    sta s_suby
+    lda #0
+    sta s_subxl
+    sta s_subyl
+    sta s_vxl
+    sta s_vxh
+    sta s_vyl
+    sta s_vyh
+    sta s_ping
+    sta s_fade
+    sta s_hits
+    sta s_face
+    rts
+
+; A = 0 if the point (s_cx 160ths, s_cy lines) is water (or the exit)
+son_solid
+    lda s_cx
+    cmp #160
+    bcs ss_yes
+    lda s_cy
+    cmp #192
+    bcs ss_yes
+    lsr
+    lsr
+    lsr
+    tax
+    lda cave_lo,x
+    sta s_cp
+    lda cave_hi,x
+    sta s_cp+1
+    lda s_cx
+    lsr
+    lsr
+    tay
+    lda (s_cp),y
+    beq ss_no
+    cmp #EXITCODE
+    beq ss_no
+ss_yes
+    lda #1
+    rts
+ss_no
+    lda #0
+    rts
+
+son_move
+    ; the stick
+    lda s_joy
+    and #4
+    beq sm_nl
+    lda s_vxl
+    sec
+    sbc #ACCX
+    sta s_vxl
+    lda s_vxh
+    sbc #0
+    sta s_vxh
+    lda #1
+    sta s_face
+sm_nl
+    lda s_joy
+    and #8
+    beq sm_nr
+    lda s_vxl
+    clc
+    adc #ACCX
+    sta s_vxl
+    lda s_vxh
+    adc #0
+    sta s_vxh
+    lda #0
+    sta s_face
+sm_nr
+    lda s_joy
+    and #1
+    beq sm_nu
+    lda s_vyl
+    sec
+    sbc #ACCY
+    sta s_vyl
+    lda s_vyh
+    sbc #0
+    sta s_vyh
+sm_nu
+    lda s_joy
+    and #2
+    beq sm_nd
+    lda s_vyl
+    clc
+    adc #ACCY
+    sta s_vyl
+    lda s_vyh
+    adc #0
+    sta s_vyh
+sm_nd
+    ; the water's drag: v -= v / 32 (toward zero); with the stick let go
+    ; in that direction, a slow drift stops
+    ldx #0
+    jsr sm_drag
+    ldx #2
+    jsr sm_drag
+    lda s_joy
+    and #12
+    bne sm_xgo
+    ldx #0
+    jsr sm_still
+sm_xgo
+    lda s_joy
+    and #3
+    bne sm_ygo
+    ldx #2
+    jsr sm_still
+sm_ygo
+    ; x: move, unless the rock's there (then bounce back, at half speed)
+    lda s_subxl
+    clc
+    adc s_vxl
+    sta s_nxl
+    lda s_subx
+    adc s_vxh
+    sta s_nxh
+    clc
+    adc #3
+    sta s_cx
+    lda s_suby
+    sta s_cy
+    jsr son_solid
+    bne sm_xhit
+    lda s_nxh
+    sec
+    sbc #3
+    sta s_cx
+    jsr son_solid
+    bne sm_xhit
+    lda s_nxl
+    sta s_subxl
+    lda s_nxh
+    sta s_subx
+    jmp sm_y
+sm_xhit
+    ldx #0
+    jsr sm_bounce
+sm_y
+    lda s_subyl
+    clc
+    adc s_vyl
+    sta s_nxl
+    lda s_suby
+    adc s_vyh
+    sta s_nxh
+    clc
+    adc #3
+    sta s_cy
+    lda s_subx
+    sta s_cx
+    jsr son_solid
+    bne sm_yhit
+    lda s_nxh
+    sec
+    sbc #3
+    sta s_cy
+    jsr son_solid
+    bne sm_yhit
+    lda s_nxl
+    sta s_subyl
+    lda s_nxh
+    sta s_suby
+    rts
+sm_yhit
+    ldx #2
+    jmp sm_bounce
+
+; velocity X (0 x, 2 y): v -= v >> 5, rounded toward zero
+sm_drag
+    lda s_vxh,x
+    sta s_t1
+    lda s_vxl,x
+    sta s_t0
+    ldy #5
+smd_sh
+    lda s_t1
+    cmp #$80
+    ror s_t1
+    ror s_t0
+    dey
+    bne smd_sh
+    lda s_t1
+    bpl smd_pos
+    ; (negative: round toward zero)
+    inc s_t0
+    bne smd_pos
+    inc s_t1
+smd_pos
+    lda s_vxl,x
+    sec
+    sbc s_t0
+    sta s_vxl,x
+    lda s_vxh,x
+    sbc s_t1
+    sta s_vxh,x
+    rts
+
+; velocity X: zero if it's under 40/256 either way (the drag, rounded
+; toward zero, stops working under 32)
+sm_still
+    lda s_vxh,x
+    beq sms_pos
+    cmp #$FF
+    bne sms_out
+    lda s_vxl,x
+    cmp #$D8
+    bcc sms_out
+    bcs sms_zero
+sms_pos
+    lda s_vxl,x
+    cmp #40
+    bcs sms_out
+sms_zero
+    lda #0
+    sta s_vxl,x
+    sta s_vxh,x
+sms_out
+    rts
+
+; velocity X: -v / 2
+sm_bounce
+    lda s_vxh,x
+    cmp #$80
+    ror
+    sta s_t1
+    lda s_vxl,x
+    ror
+    sta s_t0
+    lda #0
+    sec
+    sbc s_t0
+    sta s_vxl,x
+    lda #0
+    sbc s_t1
+    sta s_vxh,x
+    rts
+
+; a ping: each ray's step is (STEP, 0) turned by its angle (ray i: i/64 of
+; a turn, plus a random turn for this ping); x is in 160ths, so XR / 2
+son_ping
+    lda #<STEP
+    sta MU_X
+    lda #>STEP
+    sta MU_X+1
+    lda #0
+    sta MU_Y
+    sta MU_Y+1
+    lda MU_RND
+    sta s_t0          ; the random turn, low byte
+    lda MU_RND
+    and #3
+    sta s_t1          ; and its high bits
+    ldx #0
+sp_ray
+    lda s_t0
+    sta MU_T
+    txa
+    asl
+    asl
+    ora s_t1
+    sta MU_T+1
+    lda MU_X+1        ; XR / 2: x in 160ths
+    cmp #$80
+    ror
+    sta rdxh,x
+    lda MU_X
+    ror
+    sta rdxl,x
+    lda MU_Y
+    sta rdyl,x
+    lda MU_Y+1
+    sta rdyh,x
+    lda s_subxl
+    sta rxl,x
+    lda s_subx
+    sta rxh,x
+    lda s_subyl
+    sta ryl,x
+    lda s_suby
+    sta ryh,x
+    inx
+    cpx #NRAYS
+    bne sp_ray
+    lda #PING_STEPS
+    sta s_ping
+    lda #0
+    sta s_dist
+    rts
+
+son_tick
+    lda #0
+    sta s_hits
+    lda s_ping
+    bne st_go
+    jmp st_fade
+st_go
+    dec s_ping
+    inc s_dist
+    ldx #0
+st_ray
+    lda rxh,x
+    cmp #$FF
+    bne st_live
+    jmp st_next
+st_live
+    stx s_ray
+    ; a step
+    lda rxl,x
+    clc
+    adc rdxl,x
+    sta rxl,x
+    lda rxh,x
+    adc rdxh,x
+    sta rxh,x
+    cmp #160
+    bcs st_dead
+    sta s_cx
+    lda ryl,x
+    clc
+    adc rdyl,x
+    sta ryl,x
+    lda ryh,x
+    adc rdyh,x
+    sta ryh,x
+    cmp #192
+    bcs st_dead
+    ; its cell
+    lsr
+    lsr
+    lsr
+    sta s_cy
+    jsr son_rowptr
+    lda s_cx
+    lsr
+    lsr
+    sta s_cx
+    tay
+    lda (s_cp),y
+    beq st_next1
+    cmp #EXITCODE
+    beq st_exit
+    cmp #$FF
+    beq st_dead
+    ; a wall: lit, and the walls beside it brighten a little
+    ora #3
+    sta (s_mp),y
+    inc s_hits
+    dey
+    jsr st_near
+    iny
+    iny
+    jsr st_near
+    lda s_cy
+    beq st_nup
+    sec
+    sbc #1
+    jsr son_rowptr
+    ldy s_cx
+    jsr st_near
+st_nup
+    lda s_cy
+    cmp #23
+    beq st_dead
+    clc
+    adc #1
+    jsr son_rowptr
+    ldy s_cx
+    jsr st_near
+st_dead
+    ldx s_ray
+    lda #$FF
+    sta rxh,x
+    bne st_next
+st_exit
+    ora #3
+    sta (s_mp),y
+st_next1
+    ldx s_ray
+st_next
+    inx
+    cpx #NRAYS
+    beq st_fade
+    jmp st_ray
+st_fade
+    ; the fade: a row every other frame, levels 3 and 2 down by one
+    inc s_ftick
+    lda s_ftick
+    and #1
+    bne st_out
+    lda s_fade
+    jsr son_rowptr
+    ldy #39
+st_fcell
+    lda (s_mp),y
+    and #3
+    cmp #2
+    bcc st_fnext
+    lda (s_mp),y
+    sec
+    sbc #1
+    sta (s_mp),y
+st_fnext
+    dey
+    bpl st_fcell
+    inc s_fade
+    lda s_fade
+    cmp #24
+    bcc st_out
+    lda #0
+    sta s_fade
+st_out
+    rts
+
+; the wall at column Y of the rows in s_mp, s_cp to level 2, if it's dimmer
+; (Y may be off the row's ends: -1 or 40, left alone)
+st_near
+    cpy #40
+    bcs stn_out
+    lda (s_cp),y
+    beq stn_out
+    cmp #EXITCODE
+    bcs stn_out
+    lda (s_mp),y
+    and #3
+    cmp #2
+    bcs stn_out
+    lda (s_cp),y
+    ora #2
+    sta (s_mp),y
+stn_out
+    rts
+
+; the map's rows
+map_lo
+    .byte <(MAP+0),<(MAP+40),<(MAP+80),<(MAP+120),<(MAP+160),<(MAP+200)
+    .byte <(MAP+240),<(MAP+280),<(MAP+320),<(MAP+360),<(MAP+400),<(MAP+440)
+    .byte <(MAP+480),<(MAP+520),<(MAP+560),<(MAP+600),<(MAP+640),<(MAP+680)
+    .byte <(MAP+720),<(MAP+760),<(MAP+800),<(MAP+840),<(MAP+880),<(MAP+920)
+map_hi
+    .byte >(MAP+0),>(MAP+40),>(MAP+80),>(MAP+120),>(MAP+160),>(MAP+200)
+    .byte >(MAP+240),>(MAP+280),>(MAP+320),>(MAP+360),>(MAP+400),>(MAP+440)
+    .byte >(MAP+480),>(MAP+520),>(MAP+560),>(MAP+600),>(MAP+640),>(MAP+680)
+    .byte >(MAP+720),>(MAP+760),>(MAP+800),>(MAP+840),>(MAP+880),>(MAP+920)

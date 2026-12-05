@@ -1,4 +1,5 @@
 build/work/
+build/ping/
 .venv/
 __pycache__/
 *.pyc

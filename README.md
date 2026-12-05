@@ -13,9 +13,11 @@ echo. Every ping is a noise, and noises draw them in.
 grows. It runs in [js7800_astrocart](https://github.com/jasonfrowe/js7800_astrocart),
 an Atari 7800 emulator with the AstroCart's math unit.
 
-**Status:** design. The ROM builds, checks for the math unit and shows a
-title. See [docs/DESIGN.md](docs/DESIGN.md) for the idea, the open
-questions and the first prototype.
+**Status:** prototype, step 1. Steer the sub through the first cave with
+the stick; button 1 pings. The ring of rays lights the walls as it reaches
+them, and they fade to a faint map of where you've been. Next: one hunter
+and the exit. See [docs/DESIGN.md](docs/DESIGN.md) for the decisions and
+the plan.
 
 ## Why the math unit
 
@@ -30,10 +32,11 @@ arithmetic is what it couldn't do alone. See
 ## Building
 
 Needs [wasmtime](https://wasmtime.dev) (7800basic is vendored in
-`tools/7800basic` as WebAssembly) and Python 3:
+`tools/7800basic` as WebAssembly) and Python 3 (standard library only):
 
 ```sh
 tools/build.sh      # -> build/sonar.a78 (math unit header set)
+tools/test_ping.sh  # a bot pings in the cave, headless (the a7800 fork)
 tools/play.sh       # run it in the a7800 fork
 ```
 
@@ -43,9 +46,14 @@ branch has the math unit and its trig block.
 
 | Path | |
 |---|---|
-| `src/sonar.bas` | The game (7800basic) |
-| `src/asm/` | Assembly, to come (the ray caster, the sound) |
-| `src/gfx/` | Graphics |
+| `src/sonar.bas` | The game (7800basic): the title, the main loop, the sounds |
+| `src/asm/sonar.asm` | The cave's tile map, the sub, the ping's rays, the fade |
+| `src/gfx/` | Graphics, made by `tools/gfx.py` (committed) |
+| `src/gen/cave.asm` | The cave, made by `tools/cave.py` |
+| `caves/*.txt` | The caves, drawn as text |
+| `tools/gfx.py` | The wall tiles (19 shapes x 4 brightness levels) and the sub, drawn in code |
+| `tools/cave.py` | A cave to its tile shapes |
+| `tools/test_ping.sh`, `tools/emu/pingtest.lua` | Headless test: into the cave, ping, move, ping |
 | `docs/DESIGN.md` | The design: the idea, open questions, the prototype |
 | `docs/MATHUNIT.md` | The AstroCart math unit (version 2), for reference |
 | `tools/build.sh`, `tools/play.sh` | Build and run |

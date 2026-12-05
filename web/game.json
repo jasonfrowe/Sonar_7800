@@ -5,16 +5,25 @@
   "tagline": "A submarine in a pitch-black cave, where every ping lights the walls: an Atari 7800 game for the AstroCart (in development)",
   "rom": "build/sonar.a78",
   "build": "tools/build.sh",
-  "ready": "In development: for now, the title screen.",
+  "ready": "Press Z to dive in, then Z to ping. Click or press a key for sound.",
   "controls": [
-    ["Joystick", "the arrow keys"],
-    ["Button 1: ping (to come)", "[Z]"],
-    ["Button 2", "[X]"]
+    [
+      "Steer the sub",
+      "[↑] [↓] [←] [→]"
+    ],
+    [
+      "Ping",
+      "[Z]"
+    ],
+    [
+      "Back to the title",
+      "[F3] Reset"
+    ]
   ],
   "about": [
     "A small submarine in a pitch-black underwater cave. The map is invisible: press fire and a sonar ping casts rays outward, and the walls they hit glow for a moment and fade. Things move in the dark, and you only know them by the echo. Every ping is a noise, and noises draw them in.",
     "Built for the AstroCart's math unit: its CORDIC block turns each ping's rays, and its divider finds where they meet the walls.",
-    "In development. This page follows the repository's main branch; <a href=\"https://github.com/jasonfrowe/Sonar_7800/blob/main/docs/DESIGN.md\">the design</a> says where it's going."
+    "A prototype: one cave, the sub and the ping. Next come a hunter in the dark and the way out. This page follows the repository's main branch; <a href=\"https://github.com/jasonfrowe/Sonar_7800/blob/main/docs/DESIGN.md\">the design</a> says where it's going."
   ],
   "repo": "https://github.com/jasonfrowe/Sonar_7800",
   "image": "docs/sonar_title.png"
