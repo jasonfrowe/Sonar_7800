@@ -16,8 +16,9 @@ an Atari 7800 emulator with the AstroCart's math unit.
 **Status:** prototype. Dive from the surface into a world of 4 x 3
 interconnected caves, find the 8 prizes and bring them back up. Steer with
 the stick; button 1 pings. The ring of rays lights the walls as it reaches
-them, and they fade back to dark within a few seconds: keep pinging. Next:
-something hunting by sound, and decoys to fool it. See
+them, and they fade back to dark within a few seconds: keep pinging, but
+something far off in the dark hunts by sound. Next: sound that travels
+through the water, and decoys to fool the hunter. See
 [docs/DESIGN.md](docs/DESIGN.md) for the decisions and the plan.
 
 ## Why the math unit
@@ -39,6 +40,7 @@ Needs [wasmtime](https://wasmtime.dev) (7800basic is vendored in
 tools/build.sh      # -> build/sonar.a78 (math unit header set)
 tools/test_ping.sh  # a bot pings in the cave, headless (the a7800 fork)
 tools/test_world.sh # through a passage, a prize picked up and returned
+tools/test_hunter.sh # the hunter: far, wandering, drawn by a ping, caught
 tools/makeworld.py  # a new draft of caves/world.txt (--seed N), to edit by hand
 tools/play.sh       # run it in the a7800 fork
 ```
@@ -51,6 +53,7 @@ branch has the math unit and its trig block.
 |---|---|
 | `src/sonar.bas` | The game (7800basic): the title, the main loop, the sounds |
 | `src/asm/sonar.asm` | The screen's tile map and loader, the sub, the ping's rays, the fade, the prizes, the status line |
+| `src/asm/hunter.asm` | The hunter: swims the whole world, hears pings, shows in a ping, catches the sub |
 | `src/gfx/` | Graphics, made by `tools/gfx.py` (committed) |
 | `src/gen/world*.asm` | The world, made by `tools/cave.py`: the tables (bank 1), the screens (banks 2-8) |
 | `caves/world.txt` | The world, drawn as text: a grid of 40 x 23 screens |
@@ -59,6 +62,7 @@ branch has the math unit and its trig block.
 | `tools/cave.py` | The world to its screens and tiles |
 | `tools/test_ping.sh`, `tools/emu/pingtest.lua` | Headless test: dive, ping, move, ping |
 | `tools/test_world.sh`, `tools/emu/worldtest.lua` | Headless test: through a passage, a prize picked up and returned |
+| `tools/test_hunter.sh`, `tools/emu/huntertest.lua` | Headless test: the hunter starts far, wanders, hears a ping nearby, shows, catches |
 | `docs/DESIGN.md` | The design: the idea, open questions, the prototype |
 | `docs/MATHUNIT.md` | The AstroCart math unit (version 2), for reference |
 | `tools/build.sh`, `tools/play.sh` | Build and run |

@@ -65,8 +65,10 @@ s_sx     = $27D9   ; its column and row in the world
 s_sy     = $27DA
 s_held   = $27DB   ; prizes aboard
 s_back   = $27DC   ; prizes returned to the surface
-s_event  = $27DD   ; son_move's news (sonar.bas clears it): 1 a prize, 2
-                   ; prizes returned, 3 all of them, 4 a new screen
+s_event  = $27DD   ; the news (sonar.bas clears it): 1 a prize, 2 prizes
+                   ; returned, 3 all of them, 4 a new screen; the hunter's
+                   ; (hunter.asm): 5 it caught the sub, 6 it came into the
+                   ; sub's screen, 7 the first contact
 s_got    = $27DE   ; [4] the prizes collected, a bit each
 s_warp   = $27E2   ; (for tests) a screen to load before the next move
                    ; ($FF: none)
@@ -125,7 +127,8 @@ son_init
     lda #START_Y
     sta s_suby
     lda #START_SCR
-    jmp son_load
+    jsr son_load
+    jmp hun_init
 
 ; screen A: its 920 bytes from the world's bank into the map (dark), the
 ; prizes already collected taken out, the ping stopped
@@ -647,7 +650,8 @@ sp_ray
     sta s_ping
     lda #0
     sta s_dist
-    rts
+    ; can the hunter hear it?
+    jmp hun_hear
 
 son_tick
     lda #0
@@ -675,7 +679,7 @@ st_live
     adc rdxh,x
     sta rxh,x
     cmp #160
-    bcs st_dead
+    bcs st_out1
     sta s_cx
     lda ryl,x
     clc
@@ -685,7 +689,10 @@ st_live
     adc rdyh,x
     sta ryh,x
     cmp #ROWS*8
-    bcs st_dead
+    bcc st_in
+st_out1
+    jmp st_dead
+st_in
     ; its cell
     lsr
     lsr
@@ -696,7 +703,18 @@ st_live
     lsr
     lsr
     sta s_cx
-    tay
+    ; the hunter, if the ray's crossing it
+    lda h_onscr
+    beq st_nohun
+    lda s_cx
+    cmp h_dcx
+    bne st_nohun
+    lda s_cy
+    cmp h_dcy
+    bne st_nohun
+    jsr hun_spot
+st_nohun
+    ldy s_cx
     lda (s_mp),y
     beq st_next1
     sta s_t0
@@ -885,9 +903,22 @@ sh_numl
     sta HUD,x
     rts
 
+; the status line when the hunter has the sub
+son_caught
+    ldx #39
+sca_l
+    lda hud_caught,x
+    clc
+    adc #TEXTBASE
+    sta HUD,x
+    dex
+    bpl sca_l
+    rts
+
 ; (HELD's digits at 6, RETURNED's at 20 and 23, the cave at 33)
 hud_text  .byte " HELD      RETURNED   /     CAVE        "
 hud_won   .byte "  ALL THE PRIZES ARE HOME. WELL DONE!   "
+hud_caught .byte " SOMETHING IN THE DARK FOUND YOU. FIRE  "
 bitmask   .byte 1,2,4,8,16,32,64,128
 
 ; the map's rows

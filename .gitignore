@@ -1,6 +1,7 @@
 build/work/
 build/ping/
 build/world/
+build/hunter/
 .venv/
 __pycache__/
 *.pyc

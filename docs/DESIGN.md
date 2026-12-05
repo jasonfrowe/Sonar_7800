@@ -70,6 +70,30 @@ rays); a prize glints as the ring passes over it. The fan of rays is turned
 by a random angle each ping, so pings fill in different cells. Rays stop at
 the screen's edge: the next cave is a mystery until you go through.
 
+## The hunter
+
+It lives in the whole world, not just the sub's screen, swimming a world
+cell at a time (`asm/hunter.asm`). It starts at the water farthest from
+the sub's start by the way through (`tools/cave.py`), so the world feels
+empty at first, and wanders slowly between random cells. A ping it can
+hear (the trig block's length of the straight line to the sub, under 48
+cells) sends it to where the sub pinged, at nearly the sub's speed; finding
+nothing there, it wanders again. The sub only sees it in a ping: a red blip
+where a ray crossed it, which stays while the hunter moves on. The first
+contact plays a sting; the hunter coming into the sub's screen, a low
+rumble. Touching the sub ends the dive.
+
+**Its way round the rock (to replace).** The bug algorithm: head for the
+target; blocked, follow the wall (right hand on it) until nearer than where
+it met the wall and the way on is open. Fine in the open; in these caves it
+often goes the long way round and gives up (2 of 10 trials from 20-46 cells
+away reached the sub). The better model is sound that travels through the
+water: a ping spreads as a wave through the passages (a breadth-first
+search, a few cells a frame), the hunter hears it if the wave reaches it
+within range by water, and it follows the wave back to its source (always
+the shortest way). Decoys make their own waves. It needs a byte of RAM per
+cell the sound can reach: the cart with 16K of RAM (see "Memory, later").
+
 ## The math unit's part
 
 (docs/MATHUNIT.md: every result is ready by the next instruction.)
@@ -78,9 +102,8 @@ the screen's edge: the next cave is a mystery until you go through.
   each ray's angle in the trig block (XR, YR).
 - **The echo:** how far the ring has gone sets the echo's pitch; later,
   each hit's distance (LEN) times its sound.
-- **The hunters (to come):** the bearing to a noise (ANG) to turn toward
-  it, the distance (LEN) for how loud it was; steering is a vector turned
-  by the angle to the target.
+- **The hunter:** the distance to a ping (LEN) for whether it hears it;
+  the divider places it between cells as it swims.
 - **Passive listening (to come):** the bearing to a sound, without pinging.
 - **RND:** the ping's random turn; later, creature behaviour.
 
@@ -93,7 +116,9 @@ the screen's edge: the next cave is a mystery until you go through.
    collect and return to the surface, the status line. Next: a chart of
    the screens visited (Select); sealed passages that open; packing the
    screens (most cells are water or solid rock) on the way to 100 screens.
-3. **Something hunting.** The hunter that heads for your pings, and the
+3. **Something hunting** *(started)*: the hunter far away, wandering,
+   drawn by pings it hears, seen only in a ping, the end if it reaches you.
+   Next: sound that travels through the water (the cart with RAM), then the
    countermeasures: decoys first (a noise somewhere else), then others.
 4. **Feel** *(to revisit)*: the fade's and the ring's speeds, the sub's
    handling, the hunter's hearing; passive listening.
@@ -116,6 +141,7 @@ alternative, at the cost of the fixed bank there.
 | `$2598-$25BF` | the status line (40 character codes), read by MARIA |
 | `$25C0-$27BF` | the ping's 64 rays: x, y, dx, dy (8.8 each) |
 | `$27C0-$27E2` | the sub, the ping, the fade, the screen, the prizes (a bit each, up to 32), a test's warp |
+| `$27E3-$27FF` | the hunter |
 | zero page `w`-`z` | the assembly's pointers (BASIC must not use them) |
 
 (The 144K cart adds no RAM: see "Memory, later".)

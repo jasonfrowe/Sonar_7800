@@ -7,7 +7,8 @@
  rem **
  rem ** The world (caves/world.txt, tools/cave.py: gen/world*.asm) is a grid
  rem ** of screens; asm/sonar.asm has the screen's tile map, the sub, the
- rem ** ping ring, the fade and the status line. The sounds are the TIA's,
+ rem ** ping ring, the fade and the status line; asm/hunter.asm the hunter,
+ rem ** far away at first, that hunts by sound. The sounds are the TIA's,
  rem ** for now.
 
  rem ** 144K SuperGame (as Man Yells at Cloud, Cosmic Arc II): bank 1 fixed
@@ -41,6 +42,9 @@
  dim fireheld = h
  dim jj = i
  dim chirp = j
+ dim gover = k
+ dim dread = l
+ dim sting = m
 
  rem ** asm/sonar.asm's RAM (docs/DESIGN.md)
  dim cavemap = $2200
@@ -53,6 +57,9 @@
  dim sdist = $27D2
  dim sface = $27D4
  dim sevent = $27DD
+ dim hblipx = $27EF
+ dim hblipy = $27F0
+ dim hblipt = $27F1
 
  rem ** The math unit ($043F reads $A1) and its trig block ($042F, $A2)
  asm
@@ -107,9 +114,11 @@ end
  plotchars hudr 1 80 23 20
  savescreen
  fireheld = 1 : pingv = 0 : echov = 0 : chirp = 0
+ gover = 0 : dread = 0 : sting = 0
 gameloop
  restorescreen
  frm = frm + 1
+ if gover then goto caught
  jj = 0
  if joy0up then jj = jj | 1
  if joy0down then jj = jj | 2
@@ -119,6 +128,7 @@ gameloop
  asm
  jsr son_move
  jsr son_tick
+ jsr son_hunt
 end
  if sevent then gosub event
  if !joy0fire1 then fireheld = 0
@@ -127,8 +137,29 @@ end
  rem ** the sub (its sprite's corner: 4 left of and 4 above its centre)
  tmp = subx - 4 : sy = suby - 4
  if sface then plotsprite sub_l 1 tmp sy else plotsprite sub_r 1 tmp sy
+ rem ** the hunter's blip, where a ping caught it (flickering as it fades)
+ if hblipt = 0 then goto drawn
+ tmp = frm & 2
+ if hblipt < 20 && tmp then goto drawn
+ tmp = hblipx - 4 : sy = hblipy - 4
+ plotsprite hunter 2 tmp sy
+drawn
  drawscreen
  if switchreset then goto title
+ goto gameloop
+
+ rem ** caught: the sub where it was, the hunter on it, the sounds dying;
+ rem ** fire goes back to the title
+caught
+ gosub sounds
+ tmp = subx - 4 : sy = suby - 4
+ if sface then plotsprite sub_l 1 tmp sy else plotsprite sub_r 1 tmp sy
+ jj = frm & 4
+ if jj then plotsprite hunter 2 tmp sy
+ drawscreen
+ if switchreset then goto title
+ if !joy0fire1 then fireheld = 0
+ if joy0fire1 && fireheld = 0 then goto title
  goto gameloop
 
 ping
@@ -138,23 +169,45 @@ end
  pingv = 12 : pingf = 5
  return
 
- rem ** son_move's news: the status line, and a chirp (1 a prize, 2 prizes
- rem ** returned, 3 all of them; 4 a new screen: just the status line)
+ rem ** the news: the status line, and a sound (1 a prize, 2 prizes
+ rem ** returned, 3 all of them; 4 a new screen: just the status line;
+ rem ** the hunter's: 5 caught, 6 it came into the sub's screen, 7 the first
+ rem ** contact)
 event
+ if sevent = 5 then goto evcaught
  asm
  jsr son_hud
 end
  if sevent = 1 then chirp = 16
  if sevent = 2 then chirp = 40
  if sevent = 3 then chirp = 120
+ if sevent = 6 then dread = 90
+ if sevent = 7 then sting = 40
+ sevent = 0
+ return
+evcaught
+ asm
+ jsr son_caught
+end
+ gover = 1 : fireheld = 1 : sting = 60 : dread = 120 : pingv = 0
+ hblipt = 0
  sevent = 0
  return
 
  rem ** the ping: a pure tone that falls and fades (TIA 0); the echo: a
  rem ** low click for the walls the ring reaches this frame, lower the
  rem ** farther the ring has gone (TIA 1); a chirp (TIA 0, over the ping):
- rem ** a rising tone for a prize, a warble for prizes returned
+ rem ** a rising tone for a prize, a warble for prizes returned. The
+ rem ** hunter's: a sting (TIA 0, over everything), a harsh falling buzz;
+ rem ** the dread (TIA 1, over the echo), a low rumble that swells and fades
 sounds
+ if sting = 0 then goto sounds0
+ sting = sting - 1
+ tmp = sting / 2
+ AUDC0 = 3 : AUDF0 = 31 - tmp : AUDV0 = 12
+ if sting = 0 then AUDV0 = 0
+ goto sounds2
+sounds0
  if chirp = 0 then goto sounds1
  chirp = chirp - 1
  tmp = chirp & 7
@@ -167,6 +220,13 @@ sounds1
  tmp = frm & 1
  if tmp then pingv = pingv - 1 : pingf = pingf + 1
 sounds2
+ if dread = 0 then goto sounds3
+ dread = dread - 1
+ tmp = dread / 8
+ if tmp > 8 then tmp = 15 - tmp
+ AUDC1 = 15 : AUDF1 = 31 : AUDV1 = tmp
+ return
+sounds3
  if shits then echov = shits : echof = sdist / 8 : echof = echof + 12
  if echov > 6 then echov = 6
  AUDC1 = 12 : AUDF1 = echof : AUDV1 = echov
@@ -183,6 +243,7 @@ nomathloop
  goto nomathloop
 
  inline sonar.asm
+ inline hunter.asm
  inline world.asm
 
  rem =====================================================================
@@ -213,3 +274,4 @@ nomathloop
  incgraphic gfx/menufont.png 320A
  incgraphic gfx/sub_r.png 320A
  incgraphic gfx/sub_l.png 320A
+ incgraphic gfx/hunter.png 320A

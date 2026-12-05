@@ -13,6 +13,7 @@ nothing installed.
               solid outline, 2 a dotted one, 1 a sparse speckle, 0 nothing.
   sub_r.png   the submarine, facing right (16x8)
   sub_l.png   and left
+  hunter.png  the hunter, as a ping catches it (16x8)
 """
 
 from __future__ import annotations
@@ -135,6 +136,18 @@ SUB = [
 ]
 
 
+HUNTER = [
+    "#...........#...",
+    ".#.......######.",
+    "..#....##.######",
+    "..##.###########",
+    "..#....#########",
+    ".#.......######.",
+    "#.........#..#..",
+    "................",
+]
+
+
 def main():
     GFX.mkdir(parents=True, exist_ok=True)
     gl = [glyph(s, lv) for s in range(NSHAPES) for lv in range(4)]
@@ -143,7 +156,9 @@ def main():
     sub = [[1 if c == "#" else 0 for c in r] for r in SUB]
     png(GFX / "sub_r.png", sub)
     png(GFX / "sub_l.png", [list(reversed(r)) for r in sub])
-    print(f"gfx: {len(gl)} tiles, the sub")
+    hunter = [[1 if c == "#" else 0 for c in r] for r in HUNTER]
+    png(GFX / "hunter.png", hunter)
+    print(f"gfx: {len(gl)} tiles, the sub, the hunter")
 
 
 if __name__ == "__main__":
