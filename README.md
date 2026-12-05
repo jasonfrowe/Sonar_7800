@@ -13,11 +13,11 @@ echo. Every ping is a noise, and noises draw them in.
 grows. It runs in [js7800_astrocart](https://github.com/jasonfrowe/js7800_astrocart),
 an Atari 7800 emulator with the AstroCart's math unit.
 
-**Status:** prototype, step 1. Steer the sub through the first cave with
-the stick; button 1 pings. The ring of rays lights the walls as it reaches
-them, and they fade to a faint map of where you've been. Next: one hunter
-and the exit. See [docs/DESIGN.md](docs/DESIGN.md) for the decisions and
-the plan.
+**Status:** prototype. Steer the sub through the first cave with the
+stick; button 1 pings. The ring of rays lights the walls as it reaches
+them, and they fade back to dark within a few seconds: keep pinging. Next:
+the world, a big map of interconnected caves (a 144K supercart). See
+[docs/DESIGN.md](docs/DESIGN.md) for the decisions and the plan.
 
 ## Why the math unit
 
@@ -64,7 +64,8 @@ branch has the math unit and its trig block.
 ## Hardware
 
 - Atari 7800, joystick
-- The AstroCart V4 with its math unit (version 2, with the trig block)
+- The AstroCart V4 with its math unit (version 2, with the trig block),
+  as a 144K SuperGame cart
 - Tested in the a7800 fork; real hardware to come
 
 ## Related projects

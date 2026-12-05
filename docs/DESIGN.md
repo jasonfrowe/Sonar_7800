@@ -19,10 +19,11 @@ black. The sound does most of the work, which plays to POKEY.
 |---|---|
 | **The goal** | Reach the cave's exit. (Black boxes to collect, optional, later.) |
 | **What a ping costs** | Noise: hunters head for where you last pinged. No cooldown or meter. |
-| **What stays on screen** | Walls fade to their dimmest step and stay there: you build a faint map of where you've been, but anything that moves is only seen in a fresh ping. |
+| **What stays on screen** | Nothing for long: a lit wall is bright for about a second, dotted for another, then a faint trace for a few seconds, then dark again. You have to keep pinging (and keep being heard). Anything that moves is only seen in a fresh ping. |
 | **Passive sonar** | Hold button 2 to listen: the bearings of nearby noises, without making one. |
 | **The hunter** | Blind, hunts by sound: slow while searching, fast once it hears you. |
-| **Caves** | Hand-made, drawn as text (`caves/*.txt`). One screen first, then flip-screen. |
+| **The world** | Interconnected caves, a screen each, joined where the water reaches a screen's edge: a big world to explore (flip-screen). Hand-made, drawn as text. |
+| **Cartridge** | 144K SuperGame from the start: bank 1 the code ($4000), banks 2-8 the world, creatures and music ($8000, switched), bank 9 the graphics ($C000). |
 | **Display** | 320A, one colour: green phosphor on black, like a real sonar scope. |
 
 ## How it draws
@@ -41,8 +42,8 @@ diagonally): 19 shapes, from `tools/cave.py`.
 row is one object, so a cell's brightness is its tile: 3 a thick solid
 outline, 2 a dotted one, 1 a sparse speckle, 0 nothing. A tile code is
 `shape * 4 + level`, so lighting a cell is `code | 3` and fading it is
-`code - 1`. Fading walks the map a row at a time and stops at 1: the faint
-map.
+`code - 1`. Fading walks the map a row at a time (a pass is 48 frames):
+levels 3 and 2 dim every pass, level 1 every fourth (`FADE_OUT`), to dark.
 
 **The ping is a ring.** 64 rays leave the sub together, a step (4 pixels)
 a frame, so the ping spreads outward and near walls light first, far ones
@@ -67,19 +68,37 @@ fill in different cells.
 
 ## Plan
 
-1. **Prototype: is it tense?** The cave as a tile map with its edge tiles,
-   the sub with a little momentum, the ping ring lighting the walls and
-   fading, the ping and echo sounds. Then one hunter and the exit (a way to
-   lose and a way to win), and a headless test bot. Measure the cycles a
-   ping costs and MARIA's DMA per line (the a7800 fork's profiler and DMA
-   log).
-2. **Feel** *(to revisit)*: the fade's and the ring's speeds, the sub's
+1. **Prototype** *(done)*: one cave as a tile map with its edge tiles, the
+   sub with a little momentum, the ping ring lighting the walls, the fade,
+   the ping and echo sounds, a headless test.
+2. **The world.** Interconnected caves, flip-screen:
+   - Drawn as one big text map (`caves/world.txt`, a grid of 40 x 24
+     screens), so the openings between screens always line up: water at a
+     screen's edge is a way through. `tools/cave.py` cuts it into screens
+     and works out each cell's tile shape (edge cells see their neighbours
+     in the next screen).
+   - Each screen's shapes (960 bytes, or packed: most cells are water or
+     solid rock) in banks 2-8. Entering a screen copies it to the map in
+     RAM, dark; the sub comes in at the opposite edge.
+   - Rays stop at the screen's edge; the next cave is a mystery until you
+     go through.
+   - Later: a chart of the screens you've visited (Select), and sealed
+     passages that open.
+3. **Something to find, something hunting.** A goal across the world (the
+   way out to the surface, black boxes from a lost sub, ...), and the
+   hunter that heads for your pings. The exit as a single cell goes.
+4. **Feel** *(to revisit)*: the fade's and the ring's speeds, the sub's
    handling, the hunter's hearing; passive listening.
-3. **The game** *(to revisit)*: flip-screen caves, a set of hand-made
-   levels, more creatures that hunt differently (drawn to light; still until
-   touched), air or hull damage, a light story.
-4. **Finish** *(to revisit)*: POKEY music (`musicgen`), the title, a
+5. **The game** *(to revisit)*: the world's caves, more creatures that hunt
+   differently (drawn to light; still until touched), air or hull damage,
+   a light story.
+6. **Finish** *(to revisit)*: POKEY music (`musicgen`), the title, a
    manual, real hardware, the web page (already publishing).
+
+**Memory, later:** 144K SuperGame has no RAM beyond the console's. If the
+world needs more (what you've charted in every cave, many creatures), the
+SuperGame with 16K of RAM at $4000 (7800basic's `128kRAM`) is the
+alternative, at the cost of the fixed bank there.
 
 ## RAM
 
@@ -88,4 +107,6 @@ fill in different cells.
 | `$2200-$25BF` | the cave's tile map (40 x 24), read by MARIA |
 | `$25C0-$27BF` | the ping's 64 rays: x, y, dx, dy (8.8 each) |
 | `$27C0-$27FF` | the sub, the ping, the fade, the sound |
+
+(The 144K cart adds no RAM: see "Memory, later".)
 | zero page `w`-`z` | the assembly's pointers (BASIC must not use them) |

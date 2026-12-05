@@ -2,8 +2,10 @@
 ;
 ; The cave's tile map is RAM at $2200 (40 x 24), which MARIA reads live
 ; (sonar.bas plots it once with plotmap). A tile code is shape * 4 + level
-; (tools/gfx.py): lighting a cell is code | 3, fading it code - 1, down to
-; level 1, the faint map. gen/cave.asm has each cell's shape (level 0).
+; (tools/gfx.py): lighting a cell is code | 3, fading it code - 1. Levels 3
+; and 2 dim a step every fade pass; level 1, the faint trace, lingers
+; FADE_OUT passes more before the cell goes dark again. gen/cave.asm has
+; each cell's shape (level 0).
 ;
 ; Coordinates: x in MARIA's 160ths (a cell is 4 wide), y in lines (a cell
 ; is 8 tall); both 8.8 fixed point (the low byte the fraction).
@@ -49,6 +51,8 @@ s_ftick  = $27D3
 s_face   = $27D4   ; 0 right, 1 left
 s_nxl    = $27D5   ; son_move's new position
 s_nxh    = $27D6
+s_pass   = $27D7   ; the fade's passes over the map (level 1 goes dark on
+                   ; every FADE_OUT + 1th)
 s_mp     = $FC     ; zero page (BASIC's w, x): a map row
 s_cp     = $FE     ; (y, z): a cave row
 
@@ -62,6 +66,7 @@ STEP     = $0400   ; a ray's step: 4.0 lines
 ACCX     = 5       ; the stick's push a frame (1/256ths): x (160ths)
 ACCY     = 10      ; and y (lines: twice as fine)
 EXITCODE = 80
+FADE_OUT = 3       ; (a mask) level 1 lasts 3-4 passes: a pass is 48 frames
 
 ; s_mp and s_cp to row A (0-23)
 son_rowptr
@@ -111,6 +116,7 @@ si_keep
     sta s_fade
     sta s_hits
     sta s_face
+    sta s_pass
     rts
 
 ; A = 0 if the point (s_cx 160ths, s_cy lines) is water (or the exit)
@@ -488,18 +494,28 @@ st_next
     beq st_fade
     jmp st_ray
 st_fade
-    ; the fade: a row every other frame, levels 3 and 2 down by one
+    ; the fade: a row every other frame, levels 3 and 2 down by one; on
+    ; every fourth pass level 1 too, to dark (s_t2: the lowest level that
+    ; dims this pass)
     inc s_ftick
     lda s_ftick
     and #1
     bne st_out
+    lda #2
+    sta s_t2
+    lda s_pass
+    and #FADE_OUT
+    bne st_flow
+    lda #1
+    sta s_t2
+st_flow
     lda s_fade
     jsr son_rowptr
     ldy #39
 st_fcell
     lda (s_mp),y
     and #3
-    cmp #2
+    cmp s_t2
     bcc st_fnext
     lda (s_mp),y
     sec
@@ -514,6 +530,7 @@ st_fnext
     bcc st_out
     lda #0
     sta s_fade
+    inc s_pass
 st_out
     rts
 

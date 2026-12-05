@@ -23,7 +23,7 @@
   "about": [
     "A small submarine in a pitch-black underwater cave. The map is invisible: press fire and a sonar ping casts rays outward, and the walls they hit glow for a moment and fade. Things move in the dark, and you only know them by the echo. Every ping is a noise, and noises draw them in.",
     "Built for the AstroCart's math unit: its CORDIC block turns each ping's rays, and its divider finds where they meet the walls.",
-    "A prototype: one cave, the sub and the ping. Next come a hunter in the dark and the way out. This page follows the repository's main branch; <a href=\"https://github.com/jasonfrowe/Sonar_7800/blob/main/docs/DESIGN.md\">the design</a> says where it's going."
+    "A prototype: one cave, the sub and the ping. Next comes a world of interconnected caves, then something hunting in the dark. This page follows the repository's main branch; <a href=\"https://github.com/jasonfrowe/Sonar_7800/blob/main/docs/DESIGN.md\">the design</a> says where it's going."
   ],
   "repo": "https://github.com/jasonfrowe/Sonar_7800",
   "image": "docs/sonar_title.png"

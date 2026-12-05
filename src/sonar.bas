@@ -8,17 +8,15 @@
  rem ** the sub, the ping ring and the fade (asm/sonar.asm), the ping and
  rem ** echo sounds (the TIA, for now).
 
- set romsize 32k
+ rem ** 144K SuperGame (as Man Yells at Cloud, Cosmic Arc II): bank 1 fixed
+ rem ** at $4000 (the code), banks 2-8 switched in at $8000 (for the world's
+ rem ** caves, the creatures, the music: docs/DESIGN.md), bank 9 fixed at
+ rem ** $C000 (the graphics, where MARIA can always read them).
+ set romsize 144k
  displaymode 320A
  set zoneheight 8
  set screenheight 192
 
- rem ** the tiles first: a map's codes count from the start of the
- rem ** graphics block, so tile codes 0-83 are the tiles (tools/gfx.py)
- incgraphic gfx/tiles.png 320A
- incgraphic gfx/menufont.png 320A
- incgraphic gfx/sub_r.png 320A
- incgraphic gfx/sub_l.png 320A
  characterset menufont
  alphachars ASCII
 
@@ -152,3 +150,25 @@ nomathloop
 
  inline sonar.asm
  inline cave.asm
+
+ rem =====================================================================
+ rem ** Banks 2-8: free (the world's caves will go here)
+ rem =====================================================================
+ bank 2
+ bank 3
+ bank 4
+ bank 5
+ bank 6
+ bank 7
+ bank 8
+
+ rem =====================================================================
+ rem ** Bank 9 (fixed at $C000): the graphics. The tiles first: a map's
+ rem ** codes count from the start of the graphics block, so tile codes
+ rem ** 0-83 are the tiles (tools/gfx.py)
+ rem =====================================================================
+ bank 9
+ incgraphic gfx/tiles.png 320A
+ incgraphic gfx/menufont.png 320A
+ incgraphic gfx/sub_r.png 320A
+ incgraphic gfx/sub_l.png 320A
