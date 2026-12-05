@@ -1,7 +1,8 @@
 # Sonar 7800
 
-A game for the Atari 7800 and the **AstroCart V4**'s math unit (an FPGA
-cart with a fixed-point and CORDIC co-processor). A small submarine in a
+A game for the Atari 7800 and the
+[AstroCart V4](https://github.com/jasonfrowe/Atari_AstroCart_v4)'s math unit
+(an FPGA cart with a fixed-point and CORDIC co-processor). A small submarine in a
 pitch-black underwater cave. The map is invisible: press fire and a sonar
 ping casts rays outward, and the walls
 they hit glow for a moment and fade. Things move in the dark, and you only
@@ -18,8 +19,8 @@ divide for where each ray meets a wall, and a length for how late its echo
 comes back (a POKEY ping that lands later for distant walls). The hunters
 find you with atan2. The 7800 only draws dots and a few sprites; the
 arithmetic is what it couldn't do alone. See
-[docs/MATHUNIT.md](docs/MATHUNIT.md) (a copy of the AstroCart's
-definition).
+[docs/MATHUNIT.md](docs/MATHUNIT.md), a copy of the AstroCart's
+[definition](https://github.com/jasonfrowe/Atari_AstroCart_v4/blob/main/docs/MATHUNIT.md).
 
 ## Building
 
@@ -56,6 +57,7 @@ branch has the math unit and its trig block.
 
 - [Spacewar_7800](https://github.com/jasonfrowe/Spacewar_7800): the math unit's gravity and rotation
 - [Super_Mega_Pinball_7800](https://github.com/jasonfrowe/Super_Mega_Pinball_7800): physics on the math unit
+- [Atari_AstroCart_v4](https://github.com/jasonfrowe/Atari_AstroCart_v4): the cart and its math unit
 - [js7800_astrocart](https://github.com/jasonfrowe/js7800_astrocart): an Atari 7800 emulator for the browser, with the AstroCart's math unit
 - [a7800 fork](https://github.com/jasonfrowe/a7800): headless emulation and scripted testing
 
