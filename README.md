@@ -1,0 +1,64 @@
+# Sonar 7800
+
+A game for the Atari 7800 and the **AstroCart V4**'s math unit (an FPGA
+cart with a fixed-point and CORDIC co-processor). A small submarine in a
+pitch-black underwater cave. The map is invisible: press fire and a sonar
+ping casts rays outward, and the walls
+they hit glow for a moment and fade. Things move in the dark, and you only
+know them by the echo. Every ping is a noise, and noises draw them in.
+
+**Status:** design. The ROM builds, checks for the math unit and shows a
+title. See [docs/DESIGN.md](docs/DESIGN.md) for the idea, the open
+questions and the first prototype.
+
+## Why the math unit
+
+Each ping is about 32 rays turned out from the sub by the trig block, a
+divide for where each ray meets a wall, and a length for how late its echo
+comes back (a POKEY ping that lands later for distant walls). The hunters
+find you with atan2. The 7800 only draws dots and a few sprites; the
+arithmetic is what it couldn't do alone. See
+[docs/MATHUNIT.md](docs/MATHUNIT.md) (a copy of the AstroCart's
+definition).
+
+## Building
+
+Needs [wasmtime](https://wasmtime.dev) (7800basic is vendored in
+`tools/7800basic` as WebAssembly) and Python 3:
+
+```sh
+tools/build.sh      # -> build/sonar.a78 (math unit header set)
+tools/play.sh       # run it in the a7800 fork
+```
+
+`tools/play.sh` runs `~/Software/a7800/mame64` (set `A7800` for another
+path): the [a7800 fork](https://github.com/jasonfrowe/a7800)'s `cordic`
+branch has the math unit and its trig block.
+
+| Path | |
+|---|---|
+| `src/sonar.bas` | The game (7800basic) |
+| `src/asm/` | Assembly, to come (the ray caster, the sound) |
+| `src/gfx/` | Graphics |
+| `docs/DESIGN.md` | The design: the idea, open questions, the prototype |
+| `docs/MATHUNIT.md` | The AstroCart math unit (version 2), for reference |
+| `tools/build.sh`, `tools/play.sh` | Build and run |
+| `tools/a78math.py` | Sets the .a78 header's math unit bytes |
+| `tools/7800basic/` | 7800basic (Mike Saarna), vendored |
+
+## Hardware
+
+- Atari 7800, joystick
+- The AstroCart V4 with its math unit (version 2, with the trig block)
+- Tested in the a7800 fork; real hardware to come
+
+## Related projects
+
+- [Spacewar_7800](https://github.com/jasonfrowe/Spacewar_7800): the math unit's gravity and rotation
+- [Super_Mega_Pinball_7800](https://github.com/jasonfrowe/Super_Mega_Pinball_7800): physics on the math unit
+- [js7800_astrocart](https://github.com/jasonfrowe/js7800_astrocart): an Atari 7800 emulator for the browser, with the AstroCart's math unit
+- [a7800 fork](https://github.com/jasonfrowe/a7800): headless emulation and scripted testing
+
+## License
+
+GPL-3.0, as for the other projects in the series. See [LICENSE](LICENSE).
