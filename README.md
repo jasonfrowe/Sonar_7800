@@ -2,11 +2,11 @@
 
 A game for the Atari 7800 and the
 [AstroCart V4](https://github.com/jasonfrowe/Atari_AstroCart_v4)'s math unit
-(an FPGA cart with a fixed-point and CORDIC co-processor). A small submarine in a
-pitch-black underwater cave. The map is invisible: press fire and a sonar
-ping casts rays outward, and the walls
-they hit glow for a moment and fade. Things move in the dark, and you only
-know them by the echo. Every ping is a noise, and noises draw them in.
+(an FPGA cart with a fixed-point and CORDIC co-processor). A small
+submarine in a pitch-black underwater cave. The map is invisible: press
+fire and a sonar ping casts rays outward, and the walls they hit glow for a
+moment and fade. Things move in the dark, and you only know them by the
+echo. Every ping is a noise, and noises draw them in.
 
 **Status:** design. The ROM builds, checks for the math unit and shows a
 title. See [docs/DESIGN.md](docs/DESIGN.md) for the idea, the open
