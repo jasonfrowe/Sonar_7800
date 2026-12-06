@@ -4,6 +4,7 @@ build/world/
 build/hunter/
 build/sweep/
 build/silent/
+build/manual/
 .venv/
 __pycache__/
 *.pyc

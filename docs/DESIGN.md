@@ -230,8 +230,8 @@ blocks (32 units each), and a pip sounds every half second under 40.
 the sub is (up to three out at once). 45 frames on it pings, 15 times, 100
 frames apart (about 25 seconds), in its own screen whether the sub's there
 or not: the rays go out from it (son_ping takes its origin, s_ox and s_oy),
-lighting the walls round it, and a hunter within 6 rooms of it (by the
-openings) goes after it. A hunter within a cell of one is destroyed
+lighting the walls round it, and the hunter, hearing it from anywhere,
+goes after it whatever it was doing. A hunter within a cell of one is destroyed
 (`hun_respawn`: a boom; the decoy goes; the hunter comes back at the hub of
 a room in the screen farthest from the sub's).
 
@@ -314,8 +314,8 @@ is set first, so the NMI's music puts bank 7 back.
    differently (drawn to light; still until touched), air or hull damage,
    a light story.
 6. **Finish** *(started)*: the music (the theme, the dive by depth, the
-   hunt). To come: the title, a manual, real hardware, the web page
-   (already publishing).
+   hunt), the title, the manual (`docs/manual`), the web page. To come:
+   real hardware.
 
 **Room, later.** Bank 8 holds the game's code, 7800basic's runtime, the
 cave's generator and the world's tables and the game's graphics, about

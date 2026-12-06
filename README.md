@@ -13,6 +13,8 @@ echo. Every ping is a noise, and noises draw them in.
 grows. It runs in [js7800_astrocart](https://github.com/jasonfrowe/js7800_astrocart),
 an Atari 7800 emulator with the AstroCart's math unit.
 
+**[The manual](docs/manual/Sonar_Manual_5x7.pdf)** (a 5 x 7 inch booklet).
+
 **Status:** prototype. Dive from the surface into a world of 10 x 10
 interconnected caves (a new cave each dive, or one of 10,000 chosen by
 number on the title), find the 40 prizes and bring them back up before the
@@ -50,6 +52,7 @@ tools/test_silent.sh # the sub silent at the start, six caves: it may stay hidde
 tools/seedworld.py 0427   # cave 0427 as text (--check N: N caves checked)
 tools/rooms.py      # a new room library, caves/rooms.txt (to edit by hand)
 tools/play.sh       # run it in the a7800 fork
+tools/make_manual.py [--shots]  # the manual's images (--shots: the screenshots again) and its PDF
 ```
 
 `tools/play.sh` runs `~/Software/a7800/mame64` (set `A7800` for another
@@ -62,7 +65,7 @@ branch has the math unit and its trig block.
 | `src/asm/sonar.asm` | The screen's tile map and loader, the sub, the ping's rays, the fade, the prizes, the status line |
 | `src/asm/hunter.asm` | The hunter, Pac-Man style: along its paths room to room, straight for the sub when it sees it; its sonar, the engine's glow |
 | `src/asm/nav.asm` | The world's cells from the rooms, the hunter's paths (each room's), the search over the rooms |
-| `src/asm/decoy.asm` | Decoys: dropped, they ping from where they lie, then come back aboard |
+| `src/asm/decoy.asm` | Decoys: dropped, they ping from where they lie, then they're spent |
 | `src/asm/gen.asm` | The cave a seed makes: a maze of rooms, the prizes, the air pockets, the start |
 | `src/asm/screen.asm` | The ping's rays, a frame's work (the fade, the prizes, the air), the status line (bank 7) |
 | `src/asm/title.asm` | The title's ping ring, best dive and the cave's number (the stick chooses it) |
@@ -83,6 +86,8 @@ branch has the math unit and its trig block.
 | `tools/test_silent.sh`, `tools/emu/silenttest.lua` | Headless test: a silent sub at the start, six caves, the air's 10 minutes: caught or not, the hunter never in rock, never a jump |
 | `tools/test_sweep.sh`, `tools/emu/sweeptest.lua` | Headless test: a silent dive, and the hunter's sonar finds the sub |
 | `docs/DESIGN.md` | The design: the idea, open questions, the prototype |
+| `docs/manual/` | The manual: `manual.html` (a 5 x 7 inch booklet), its images (`img/`) and its PDF |
+| `tools/make_manual.py`, `tools/emu/manualshots.lua` | The manual's screenshots (headless, cave 0427), its images and its PDF (Google Chrome prints it) |
 | `docs/MATHUNIT.md` | The AstroCart math unit (version 2), for reference |
 | `tools/build.sh`, `tools/play.sh` | Build and run |
 | `tools/7800basic/` | 7800basic (Mike Saarna), vendored |
