@@ -1,13 +1,13 @@
 ; Sonar: the sound field's window (wave.asm has the rest). Bank 8: it
-; switches in the world's banks to read the screens.
+; switches in the rooms' banks to read them (the cave's rooms: gen.asm).
 ;
 ; The field is a window of the world, FIELD_COLS x FIELD_ROWS screens (4 x 3,
 ; 160 x 69 cells), round the sub: the sub's screen with a screen of the
 ; world on each side where there is one. A world cell (wx, wy) is the
 ; field's (wx - f_x0, wy - f_y0). Entering a screen (son_load) may move the
-; window (wave_window): the field is rebuilt from the screens, BUILD_ROWS
+; window (wave_window): the field is rebuilt from the rooms, BUILD_ROWS
 ; rows a frame (w_state 3, wave_build from son_tick: what a frame has to
-; spare, about 4 frames a screen), silent; while it's
+; spare, 2 frames a room), silent; while it's
 ; building no sound goes and the hunter reads the ROM. Outside it, the
 ; hunter reads rock and water from the world's ROM (son_romcell), and no
 ; sound goes.
@@ -77,24 +77,25 @@ ww_move
     tax
     lda scr_y23,x
     sta f_y0
-    ; to be built, a screen a frame, from the first: no sound meanwhile
+    ; to be built, rows of its rooms a frame, from the first: no sound meanwhile
     lda #3
     sta w_state
     lda #0
-    sta w_x            ; (the window's screen column and row to build,
+    sta w_x            ; (the window's room column and screen row to build,
     sta w_y            ; and the screen's row)
     sta w_d
     sta w_miss
     rts
 
-BUILD_ROWS = 6     ; rows of a screen built a frame (240 cells)
+BUILD_ROWS = 12    ; rows of a room built a frame (240 cells)
 
-; a screen of the window: its cells, rock or water (water, a prize, the
-; surface), all quiet; the last of them, and the wave's state fresh
+; a frame of the window's field: rows of its rooms, rock or water (water,
+; the surface), all quiet; after the last, the wave's state fresh
 wave_build
     lda #BUILD_ROWS
     sta w_n
-    ; the screen: its bank, and its row w_d
+    ; the room (the window's room column w_x, screen row w_y): its bank,
+    ; and its row w_d
     lda f_wr
     clc
     adc w_y
@@ -102,30 +103,43 @@ wave_build
     lda scr_row,x
     clc
     adc f_wc
+    asl
+    clc
     adc w_x
     tax
-    lda scr_bank,x
+    lda g_map,x
+    tax
+    lda rm_bank,x
     sta currentbank
     sta BANKSEL
     ldy w_d
-    lda scr_lo,x
+    lda rm_lo,x
     clc
-    adc row40_lo,y
+    adc row20_lo,y
     sta s_cp
-    lda scr_hi,x
-    adc row40_hi,y
+    lda rm_hi,x
+    adc row20_hi,y
     sta s_cp+1
+    ; (its first column in the field: w_x * 20)
+    lda w_x
+    asl
+    asl
+    sta w_tmp
+    asl
+    asl
+    clc
+    adc w_tmp
+    sta w_tmp
 wi_row
-    ; the field's row (the screen row's first, plus this row) and column
+    ; the field's row (the screen row's first, plus this row)
     ldx w_y
     lda scr_y23,x
     clc
     adc w_d
     tax
-    ldy w_x
     lda fld_lo,x
     clc
-    adc scr_x40,y
+    adc w_tmp
     sta s_mp
     lda fld_hi,x
     adc #0
@@ -134,11 +148,7 @@ wi_row
 wi_cell
     lda (s_cp),y
     beq wi_water
-    cmp #SH_PRIZE*4
-    beq wi_water
     cmp #SH_SURF*4+3
-    beq wi_water
-    cmp #SH_AIR*4
     beq wi_water
     lda #W_ROCK
     bne wi_put
@@ -147,11 +157,11 @@ wi_water
 wi_put
     sta (s_mp),y
     iny
-    cpy #40
+    cpy #ROOM_W
     bne wi_cell
     lda s_cp
     clc
-    adc #40
+    adc #ROOM_W
     sta s_cp
     bcc wi_nc
     inc s_cp+1
@@ -164,12 +174,12 @@ wi_nc
     bne wi_row
     rts
 wi_snext
-    ; the next screen
+    ; the next room
     lda #0
     sta w_d
     inc w_x
     lda w_x
-    cmp #FIELD_COLS
+    cmp #FIELD_COLS*2
     bcc wi_more
     lda #0
     sta w_x
@@ -263,26 +273,35 @@ son_romcell
 ; (water, a prize, the surface); its bank left in
 son_romread
     jsr w_scr
+    ; its room: the screen's left or right (from 20 on), and the column in it
     sty s_t1x
+    asl
+    cpy #ROOM_W
+    bcc sr_l
+    ora #1
+    pha
+    tya
+    sbc #ROOM_W
+    sta s_t1x
+    pla
+sr_l
     tay
-    lda scr_bank,y
+    lda g_map,y
+    tay
+    lda rm_bank,y
     sta currentbank
     sta BANKSEL
-    lda scr_lo,y
+    lda rm_lo,y
     clc
-    adc row40_lo,x
+    adc row20_lo,x
     sta s_cp
-    lda scr_hi,y
-    adc row40_hi,x
+    lda rm_hi,y
+    adc row20_hi,x
     sta s_cp+1
     ldy s_t1x
     lda (s_cp),y
     beq src_water
-    cmp #SH_PRIZE*4
-    beq src_water
     cmp #SH_SURF*4+3
-    beq src_water
-    cmp #SH_AIR*4
     beq src_water
     lda #W_ROCK
     rts

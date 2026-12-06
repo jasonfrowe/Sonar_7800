@@ -63,3 +63,125 @@ tb_l
     jmp sh_numl
 
 best_text .byte "BEST DIVE:    OF    "
+
+; The cave: RANDOM (t_rand 1: a new one each dive, its digits drawn as the
+; dive starts), or the four digits (g_seed) the stick chose. The stick's
+; first push shows the last cave's (to play it again, or change it); then
+; left and right pick a digit, up and down change it (it blinks a while).
+; The generator's stirred every frame the title waits, so the cave drawn
+; and the hunter's start are the press's.
+;
+;   t_cave      a frame: the stick, and the line (HUD+20, 12 columns)
+;   t_cavetext  the line, no blink; t_cavedig the digits always (the ending)
+;   (t_roll, t_go: gen.asm, bank 8)
+
+t_rand   = $6D68   ; 1: a random cave each dive
+t_cur    = $6D69   ; the digit the stick changes (0-3)
+t_held   = $6D6A   ; 1 while the stick's held
+t_edit   = $6D6B   ; frames the digit blinks
+T_STICK  = $0280   ; (the RIOT's SWCHA: player 1's stick, the high 4 bits:
+                   ; right, left, down, up; 0 pushed)
+
+t_cave
+    lda MU_RND         ; (stirred)
+    lda T_STICK
+    eor #$FF
+    and #$F0
+    bne tc_push
+    sta t_held
+    beq tc_draw
+tc_push
+    ldx t_held
+    bne tc_draw
+    inc t_held
+    ldx #180
+    stx t_edit
+    ldx t_rand
+    beq tc_edit
+    ; (the first push: the last cave's digits)
+    ldx #0
+    stx t_rand
+    stx t_cur
+    beq tc_draw
+tc_edit
+    ldx t_cur
+    asl
+    bcc tc_nr
+    cpx #3             ; right
+    beq tc_draw
+    inc t_cur
+    bne tc_draw
+tc_nr
+    asl
+    bcc tc_nl
+    cpx #0             ; left
+    beq tc_draw
+    dec t_cur
+    jmp tc_draw
+tc_nl
+    asl
+    bcc tc_nd
+    dec g_seed,x       ; down
+    bpl tc_draw
+    lda #9
+    sta g_seed,x
+    bne tc_draw
+tc_nd
+    inc g_seed,x       ; up
+    lda g_seed,x
+    cmp #10
+    bcc tc_draw
+    lda #0
+    sta g_seed,x
+tc_draw
+    jsr t_cavetext
+    ; the digit being changed blinks
+    lda t_edit
+    beq tc_out
+    dec t_edit
+    and #16
+    beq tc_out
+    lda t_rand
+    bne tc_out
+    lda t_cur
+    clc
+    adc #26
+    tax
+    lda #TEXTBASE+32
+    sta HUD,x
+tc_out
+    rts
+
+t_cavetext
+    ldx #11
+    ldy t_rand
+    bne tt_rand
+t_cavedig
+    ldx #11
+tt_l
+    lda cave_text,x
+    clc
+    adc #TEXTBASE
+    sta HUD+20,x
+    dex
+    bpl tt_l
+    ldx #3
+tt_d
+    lda g_seed,x
+    clc
+    adc #TEXTBASE+48
+    sta HUD+26,x
+    dex
+    bpl tt_d
+    rts
+tt_rand
+    lda rand_text,x
+    clc
+    adc #TEXTBASE
+    sta HUD+20,x
+    dex
+    bpl tt_rand
+    rts
+
+cave_text .byte " CAVE       "
+rand_text .byte "CAVE: RANDOM"

@@ -19,6 +19,21 @@
 -- h_n $27E7, h_mode $27E8, h_state $27ED (0 wander 1 chase 2 ambush),
 -- h_blipt $27F1, h_scr $27F3; d_left $7050, d_on $7051 [3]; gover (BASIC's k)
 -- $F0; the music player's mus_on $7100, mus_mask $7102, mus_cur $7183.
+-- the cave: seed SEED (default 0427; tools/seedworld.py draws it for WORLD),
+-- set on the title before fire (g_seed $6D52, t_rand $6D68 0)
+local SEED = os.getenv("SEED") or "0427"
+do
+  local sf = 0
+  emu.register_frame_done(function()
+    sf = sf + 1
+    if sf == 150 then
+      local mm = manager:machine().devices[":maincpu"].spaces["program"]
+      for i = 0, 3 do mm:write_u8(0x6D52 + i, tonumber(SEED:sub(i + 1, i + 1))) end
+      mm:write_u8(0x6D68, 0)
+    end
+  end)
+end
+
 local fields = {}
 for tag, port in pairs(manager:machine():ioport().ports) do
   for name, field in pairs(port.fields) do fields[name] = field end
@@ -70,16 +85,20 @@ for d = 6, 12 do
   end
 end
 -- another screen for the sub while the decoy works: open water in the
--- screen east of the start
+-- screen east of the start (west, at the world's east edge)
 local ax, ay
+local acol = sx // SW + 1
+if acol >= W // SW then acol = sx // SW - 1 end
 for y = (sy // SH) * SH + 2, (sy // SH) * SH + SH - 2 do
-  for x = (sx // SW + 1) * SW + 4, (sx // SW + 1) * SW + SW - 5 do
+  for x = acol * SW + 4, acol * SW + SW - 5 do
     if not ax and open(x, y) and open(x - 1, y) and open(x + 1, y) then ax, ay = x, y end
   end
 end
--- in the sub's screen, 12-20 cells from it (for the hunter's own ping)
+-- in the sub's screen, 22-34 cells from it, or nearer if there's no such
+-- water (for the hunter's own ping: far enough that, the engine off, the
+-- trail's lost before it gets there, quick as it is in the sub's screen)
 local fx2, fy2
-for d = 12, 20 do
+for _, d in ipairs({22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12}) do
   for y = (sy // SH) * SH + 2, (sy // SH) * SH + SH - 2 do
     for x = (sx // SW) * SW + 2, (sx // SW) * SW + SW - 3 do
       if not fx2 and math.abs(x - sx) + math.abs(y - sy) == d and open(x, y) and open(x + 1, y) and open(x - 1, y) then fx2, fy2 = x, y end
@@ -203,9 +222,11 @@ emu.register_frame_done(function()
     if dt == 1 then put_hunter(mm, ax, ay); soon(); np = mm:read_u8(0x7073) end
     if dt == 40 then
       check("the sub silent, the hunter pings", mm:read_u8(0x7073) == np + 1)
-      -- its bearing: two dots by the sub, on its side (it's east of the sub)
-      local bt, bx = mm:read_u8(0x7085), mm:read_u8(0x7088)
-      check("its ping from the next screen shows its bearing (dots on its side)", bt > 0 and bx > mm:read_u8(0x27C4) + 4)
+      -- its bearing: two dots by the sub, on its side (east of the sub, or
+      -- west)
+      local bt, bx, sbx = mm:read_u8(0x7085), mm:read_u8(0x7088), mm:read_u8(0x27C4)
+      local side = (acol > sx // SW) and bx > sbx + 4 or (acol < sx // SW) and bx < sbx - 4
+      check("its ping from the next screen shows its bearing (dots on its side)", bt > 0 and side)
       snap()
       local tx = mm:read_u8(0x27EB)
       check("its screen empty, it moves on (a target in another screen)", mm:read_u8(0x27ED) == 0 and tx // SW ~= ax // SW)

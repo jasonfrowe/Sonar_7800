@@ -1,6 +1,6 @@
--- The world, headless (tools/test_world.sh): into the start screen, a
--- ping; through the start screen's east edge on the stick (a passage
--- found in caves/world.txt); a warp to a prize (tests may write s_warp)
+-- The world, headless (tools/test_world.sh): into the start screen of the
+-- seed's cave, a ping; through a screen's east edge on the stick (a
+-- passage found in WORLD: tools/seedworld.py's); a warp to a prize (tests may write s_warp)
 -- and the sub onto it; a warp back and up to the surface to return it; and
 -- the prize stays gone; then every passage between screens, both ways:
 -- the sub crosses, keeps going (not stuck in the rock), and comes back.
@@ -12,6 +12,21 @@
 -- Prints each check and "result <passed> <of>".
 -- RAM: the map $2200 (40 x 23), sub $27C4/$27C6, s_scr $27D8, s_held $27DB,
 -- s_back $27DC, s_warp $27E2.
+-- the cave: seed SEED (default 0427; tools/seedworld.py draws it for WORLD),
+-- set on the title before fire (g_seed $6D52, t_rand $6D68 0)
+local SEED = os.getenv("SEED") or "0427"
+do
+  local sf = 0
+  emu.register_frame_done(function()
+    sf = sf + 1
+    if sf == 150 then
+      local mm = manager:machine().devices[":maincpu"].spaces["program"]
+      for i = 0, 3 do mm:write_u8(0x6D52 + i, tonumber(SEED:sub(i + 1, i + 1))) end
+      mm:write_u8(0x6D68, 0)
+    end
+  end)
+end
+
 local fields = {}
 for tag, port in pairs(manager:machine():ioport().ports) do
   for name, field in pairs(port.fields) do fields[name] = field end
@@ -32,12 +47,17 @@ local function wet(x, y) return x >= 0 and y >= 0 and x < W and y < #rows and at
 local sx, sy
 for y = 0, #rows - 1 do for x = 0, W - 1 do if at(x, y) == "S" then sx, sy = x, y end end end
 local scr0 = (sy // SH) * COLS + sx // SW
-local ex = (scr0 % COLS + 1) * SW
-local erow
-for y = (sy // SH) * SH + 1, (sy // SH) * SH + SH - 2 do
-  local ok = true
-  for x = ex - 6, ex + 3 do if not wet(x, y) then ok = false end end
-  if ok then erow = y % SH; break end
+-- (the start screen's, or the first screen's after it that has one)
+local escr, erow
+for s = scr0, #rows // SH * COLS - 1 do
+  if s % COLS ~= COLS - 1 and not erow then
+    local ex = (s % COLS + 1) * SW
+    for y = (s // COLS) * SH + 1, (s // COLS) * SH + SH - 2 do
+      local ok = true
+      for x = ex - 6, ex + 3 do if not wet(x, y) then ok = false end end
+      if ok then erow = y % SH; escr = s; break end
+    end
+  end
 end
 -- the first prize
 local px, py
@@ -132,12 +152,15 @@ emu.register_frame_done(function()
   elseif step == "ping" then
     if dt == 20 then snap() end
     if dt == 60 and erow then
-      mm:write_u8(0x27C4, 150); mm:write_u8(0x27C6, erow * 8 + 4); go("east")
+      if escr ~= scr0 then mm:write_u8(0x27E2, escr) end
+      mm:write_u8(0x27C4, 150); mm:write_u8(0x27C6, erow * 8 + 4)
+      for a = 0x27C7, 0x27CA do mm:write_u8(a, 0) end
+      go("east")
     elseif dt == 60 then check("an east passage in the world", false); go("prize") end
   elseif step == "east" then
-    held["P1 Right"] = true
-    if mm:read_u8(0x27D8) ~= scr0 or dt > 300 then
-      check("through the east edge", mm:read_u8(0x27D8) == scr0 + 1)
+    if dt > 3 then held["P1 Right"] = true end
+    if (dt > 3 and mm:read_u8(0x27D8) ~= escr) or dt > 300 then
+      check(string.format("through screen %d's east edge", escr), mm:read_u8(0x27D8) == escr + 1)
       snap(); go("prize")
     end
   elseif step == "prize" then

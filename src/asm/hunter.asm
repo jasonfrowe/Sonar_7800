@@ -145,6 +145,8 @@ ENGINE_T = 8       ; frames between the engine's glows
 HEAR     = 48      ; cells: how far a ping carries (by the way through)
 BLIP_T   = 60      ; frames a blip shows
 FOLLOW_MAX = 250   ; cells along a wall before it gives up on the target
+HUNTER_FAR = 5     ; screens (columns + rows) from the sub its start is, at
+                   ; least: a random one
 MU_N     = $0434   ; the divider: N / D = Q
 MU_D     = $0438
 MU_Q     = $0434
@@ -152,11 +154,28 @@ MU_CTRL  = $043A
 MU_LEN   = $0426   ; the trig block: the length of (X, Y)
 
 hun_init
-    lda #<HUNTER_WX
+    ; its start: a random screen HUNTER_FAR or more from the sub's (columns
+    ; plus rows), open water in it (a new screen if none's found)
+hi_scr
+    lda MU_RND
+hi_mod
+    cmp #NSCREENS
+    bcc hi_modok
+    sbc #NSCREENS
+    bcs hi_mod
+hi_modok
+    sta s_ray
+    tax
+    jsr hr_apart
+    cmp #HUNTER_FAR
+    bcc hi_scr
+    jsr hr_place
+    bcc hi_scr
+    lda h_t0
     sta h_wx
-    lda #>HUNTER_WX
+    lda h_t0h
     sta h_wxh
-    lda #HUNTER_WY
+    lda h_t1
     sta h_wy
     lda #$FF
     sta h_dir
@@ -1533,6 +1552,19 @@ hun_respawn
     sta s_ray          ; and its screen
     ldx #NSCREENS-1
 hr_scr
+    jsr hr_apart
+    cmp s_t2
+    bcc hr_next
+    sta s_t2
+    stx s_ray
+hr_next
+    dex
+    bpl hr_scr
+    jsr hr_place
+    jmp hr_got
+
+; screen X: how far it is from the sub's (columns + rows apart); X kept
+hr_apart
     lda scr_c,x
     sec
     sbc s_sx
@@ -1550,14 +1582,10 @@ hr_c
 hr_r
     clc
     adc s_t0
-    cmp s_t2
-    bcc hr_next
-    sta s_t2
-    stx s_ray
-hr_next
-    dex
-    bpl hr_scr
-    ; open water in it
+    rts
+
+; open water in screen s_ray, 16 tries: (h_t0, h_t1), carry set if found
+hr_place
     ldx s_ray
     lda scr_c,x
     sta s_cx
@@ -1595,9 +1623,12 @@ hr_tyok
     sta h_t1
     jsr fld_cell
     jsr hu_pass
-    bcs hr_got
+    bcs hr_found
     dec h_steps
     bne hr_try
+    clc
+hr_found
+    rts
 hr_got
     lda h_t0
     sta h_wx

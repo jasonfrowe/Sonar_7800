@@ -93,7 +93,8 @@ POCKET_SLOTS = 4
 s_air    = $707E   ; the air left (AIR_MAX full; 0: the dive's over)
 s_airc   = $707F   ; frames to the next unit of air used
 s_fill   = $70CB   ; 1 while an air pocket's filling the sub's air (its sound)
-s_surf   = $7090   ; 1 while the sub's at the surface (no air used)
+s_surf   = $7090   ; 1 while the sub's at the surface or in an air pocket
+                   ; (no air used)
 s_mp     = $FC     ; zero page (BASIC's w, x): a map row
 s_cp     = $FE     ; (y, z): the world's ROM
 
@@ -196,18 +197,20 @@ son_init
     sta s_air
     lda #AIR_STEP
     sta s_airc
-    lda #START_X
+    ; the cave (its seed, g_seed: the title's), and the sub at its start
+    jsr gen_world
+    lda g_x
     sta s_subx
-    lda #START_Y
+    lda g_y
     sta s_suby
     lda #$FF           ; (a new window: son_load builds it)
     sta f_wc
-    lda #START_SCR
+    lda g_scr
     jsr son_load
     jmp far_init
 
-; screen A: its 920 bytes from the world's bank into the map (dark), the
-; prizes already collected taken out, the ping stopped
+; screen A into the map (dark): its two rooms (each from its bank), the
+; prizes not yet collected and the air pockets laid over; the ping stopped
 son_load
     sta s_scr
     ldx #0
@@ -222,53 +225,100 @@ sl_divd
     stx s_sy
     ; the sound field's window, round this screen (moved: rebuilt)
     jsr wave_window
-    ldx s_scr
-    lda scr_bank,x
+    lda #0
+    sta s_t1           ; (the room: left, then right)
+sl_room
+    lda s_scr
+    asl
+    ora s_t1
+    tax
+    lda g_map,x
+    tax
+    lda rm_bank,x
     sta currentbank
     sta BANKSEL
-    lda scr_lo,x
+    lda rm_lo,x
     sta s_cp
-    lda scr_hi,x
+    lda rm_hi,x
     sta s_cp+1
-    lda #<MAP
+    lda s_t1
+    beq sl_m
+    lda #ROOM_W
+sl_m
+    clc
+    adc #<MAP
     sta s_mp
     lda #>MAP
+    adc #0
     sta s_mp+1
-    ldx #3             ; three pages, then the last 152 bytes
-    ldy #0
-sl_page
+    lda #ROWS
+    sta s_t0
+sl_row
+    ldy #ROOM_W-1
+sl_cell
     lda (s_cp),y
     sta (s_mp),y
-    iny
-    bne sl_page
+    dey
+    bpl sl_cell
+    lda s_cp
+    clc
+    adc #ROOM_W
+    sta s_cp
+    bcc sl_c
     inc s_cp+1
+sl_c
+    lda s_mp
+    clc
+    adc #40
+    sta s_mp
+    bcc sl_m2
     inc s_mp+1
-    dex
-    bne sl_page
-sl_rest
-    lda (s_cp),y
-    sta (s_mp),y
-    iny
-    cpy #<(ROWS*40)
-    bne sl_rest
-    ; the prizes collected here
+sl_m2
+    dec s_t0
+    bne sl_row
+    inc s_t1
+    lda s_t1
+    cmp #2
+    bne sl_room
+    ; the prizes here not yet collected
     ldx #NPRIZES-1
 sl_prize
     lda prz_scr,x
     cmp s_scr
     bne sl_pnext
     jsr son_gotx
-    beq sl_pnext
+    bne sl_pnext
     stx s_t0
     lda prz_cy,x
     jsr son_rowptr
     ldx s_t0
     ldy prz_cx,x
-    lda #0
+    lda #SH_PRIZE*4
     sta (s_mp),y
 sl_pnext
     dex
     bpl sl_prize
+    ; and the air pockets: three cells each
+    ldx #NPOCKETS-1
+sl_pock
+    lda pk_scr,x
+    cmp s_scr
+    bne sl_knext
+    stx s_t0
+    lda pk_cy,x
+    jsr son_rowptr
+    ldx s_t0
+    ldy pk_cx,x
+    lda #SH_AIR*4
+    dey
+    sta (s_mp),y
+    iny
+    sta (s_mp),y
+    iny
+    sta (s_mp),y
+sl_knext
+    dex
+    bpl sl_pock
     lda #0
     sta s_ping
     sta s_fade
@@ -692,9 +742,11 @@ sm_cellat
     beq sm_surface
     cmp #SH_AIR
     bne sm_out
-    ; an air pocket: lit while the sub's in it, and the air back, a unit a
-    ; frame (about 4 seconds from empty)
+    ; an air pocket: lit while the sub's in it, no air used, and the air
+    ; back, a unit a frame (about 4 seconds from empty)
     jsr son_plit
+    lda #1
+    sta s_surf
     lda s_air
     cmp #AIR_MAX
     bcs sm_out

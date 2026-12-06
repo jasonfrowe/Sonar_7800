@@ -5,8 +5,9 @@
  rem ** Needs the AstroCart math unit and its trig block ($0420-$043F,
  rem ** docs/MATHUNIT.md).
  rem **
- rem ** The world (caves/world.txt, tools/cave.py: gen/world*.asm) is a grid
- rem ** of screens; asm/sonar.asm has the screen's tile map, the sub, the
+ rem ** The world is a grid of screens, a cave a seed builds from a library
+ rem ** of rooms (asm/gen.asm; caves/rooms.txt, tools/cave.py: gen/world*.asm),
+ rem ** chosen on the title (asm/title.asm); asm/sonar.asm has the screen's tile map, the sub, the
  rem ** ping ring, the fade and the status line; asm/wave.asm sound that
  rem ** travels through the water; asm/hunter.asm the hunter, far away at
  rem ** first, that hunts by sound, chasing noisily or lying in ambush;
@@ -16,8 +17,8 @@
  rem ** in). The effects are the TIA's.
 
  rem ** 128K SuperGame with 16K of RAM at $4000 (the sound field: wave.asm).
- rem ** Banks 1-6 switched in at $8000: the world's screens (son_load and
- rem ** wave_init switch them in). Bank 7: the music and its player (the NMI
+ rem ** Banks 1-6 switched in at $8000: the room library (gen_world, son_load
+ rem ** and wave_build switch them in). Bank 7: the music and its player (the NMI
  rem ** switches it in to play a frame, and back), the hunter, the wave and
  rem ** the decoys (asm/sonar.asm's far_ calls switch it in). Bank 8, fixed at $C000:
  rem ** all the code (it switches $8000 itself) and the graphics (where MARIA
@@ -99,13 +100,14 @@
  dim honscr = $27FB
  dim sair = $707E
  dim sfill = $70CB
+ dim trand = $6D68
  dim sscr = $27D8
  dim px = $7030
  dim py = $7034
  dim pt = $7038
 
  rem =====================================================================
- rem ** Banks 1-6: the world's screens (tools/cave.py: 17 to a bank)
+ rem ** Banks 1-6: the room library (tools/cave.py: 35 to a bank)
  rem =====================================================================
  inline world1.asm
  bank 2
@@ -156,6 +158,7 @@ titlescr
  jsr t_best
 end
  plotchars hudl 3 40 22 20
+ plotchars hudr 1 56 21 12
  plotchars 'JASON ROWE 2026 - FOR THE ASTROCART' 0 10 23
  savescreen
  musmask = $3F : mustrans = 0
@@ -199,18 +202,30 @@ tline
  rem ** the line that turns, every 2 seconds or so (frm is a byte: its
  rem ** own count, a step every 128 frames)
  tmp = frm & 127 : if tmp = 0 then tline = tline + 1
- tmp = tline & 3
+ if tline > 4 then tline = 0
+ tmp = tline
  if tmp = 0 then jj = frm & 32 : if jj then plotchars 'PRESS FIRE TO DIVE' 0 44 20
  if tmp = 1 then plotchars 'FIND THE PRIZES, BRING THEM UP' 1 20 20
  if tmp = 2 then plotchars 'BUTTON 1: PING   BUTTON 2: DECOY' 1 16 20
  if tmp = 3 then plotchars 'EVERY PING IS HEARD' 2 42 20
+ if tmp = 4 then plotchars 'STICK: CHOOSE A CAVE  BUTTON 2: RANDOM' 1 4 20
+ rem ** the cave: the stick chooses, button 2 makes it RANDOM
+ if joy0fire0 then trand = 1
+ asm
+ jsr t_cave
+end
  rem ** its ping's sound (TIA 0)
  if pingv then AUDC0 = 4 : AUDF0 = pingf : AUDV0 = pingv : jj = frm & 3 : if jj = 0 then pingv = pingv - 1 : pingf = pingf + 1
  if pingv = 0 then AUDV0 = 0
  drawscreen
  if !joy0fire1 then fireheld = 0
- if joy0fire1 && fireheld = 0 then AUDV0 = 0 : goto game
+ if joy0fire1 && fireheld = 0 then AUDV0 = 0 : goto tdive
  goto titleloop
+tdive
+ asm
+ jsr t_go
+end
+ goto game
 
  data logocol
  $C4, $C6, $C8, $CA, $CC, $CA, $C8, $C6
@@ -249,6 +264,10 @@ finstats
  jsr son_endstats
 end
  plotchars hudl 1 40 12 20
+ asm
+ jsr t_cavedig
+end
+ plotchars hudr 1 56 14 12
  savescreen
  fireheld = 1
 finloop
@@ -334,6 +353,11 @@ end
  jsr mus_boot
 end
  sbest = 0
+ rem ** the cave: RANDOM, and some digits for the stick's first push
+ trand = 1
+ asm
+ jsr t_roll
+end
 
 title
  rem ** (the title, bank 7: currentbank first, so the NMI's music puts bank
@@ -678,6 +702,7 @@ end
 
  inline sonar.asm
  inline waveinit.asm
+ inline gen.asm
  inline world.asm
 
  rem ** The graphics. The tiles first: a map's codes count from the start

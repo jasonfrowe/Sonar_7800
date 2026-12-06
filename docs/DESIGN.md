@@ -30,27 +30,61 @@ black. The sound does most of the work, which plays to POKEY.
 | **Countermeasures** | Decoys (button 2): three for the whole dive. Each pings for about 10 seconds where it was dropped (in its screen, whether the sub's there or not), lighting the walls round it and drawing the hunter. A hunter that reaches one is destroyed, and comes back far away (the screen farthest from the sub). More to come. |
 | **Where it is** | The hunter's ping from another screen shows its bearing: two red dots by the sub, pointing the way (the trig block's ANG, then a turn of (R, 0)), for a second and a half. |
 | **Endings** | Caught, or out of air: the dive is over (the reason, the prizes brought home). All the prizes home: the theme, and the caves are quiet again. Fire: the title. |
-| **The world** | Interconnected caves, a screen each, joined where the water reaches a screen's edge: a big world to explore (flip-screen). Hand-made, drawn as text. |
-| **Cartridge** | 128K SuperGame with 16K of RAM at $4000 (the AstroCart does SuperGame with RAM up to 512K) and two POKEYs ($0450, $0440; the music plays on one too): the RAM is the sound field; banks 1-6 the world's screens ($8000, switched); bank 7 the music and its player; bank 8 the code and the graphics ($C000, fixed). |
+| **The world** | Interconnected caves, flip-screen, 10 x 10 screens: a new cave each dive, built from a library of rooms by a seed, or one of 10,000 chosen by its number on the title (to play again, or share). |
+| **Cartridge** | 128K SuperGame with 16K of RAM at $4000 (the AstroCart does SuperGame with RAM up to 512K) and two POKEYs ($0450, $0440; the music plays on one too): the RAM is the sound field; banks 1-6 the room library ($8000, switched); bank 7 the music and its player; bank 8 the code and the graphics ($C000, fixed). |
 | **Music** | A theme on the title; one dive song whose voices open as the sub goes deeper; a hunt song once the hunter has heard the sub, its voices opening as the hunter closes in. |
 | **Sound** | Travels through the water: a ping spreads as a wave through the passages, so the hunter hears by the way through, not through rock. |
 | **Display** | 320A, one colour: green phosphor on black, like a real sonar scope. |
 
 ## How it draws
 
-**The world is a grid of screens** (10 x 10 on the big-world branch, 100
-screens, 20 prizes spread from near the entrance to the far corner; the 6 x
-4 world is `caves/world_6x4.txt`, the 4 x 3 draft `caves/world_4x3.txt`). A
-world column is 16-bit (400 of them: h_wx with h_wxh, h_t0 with h_t0h, the
-decoys' and the window's too), a row 8-bit (230): up to 12 screens across
-and 11 down, and 102 screens in banks 1-6. A column's screen and its column
-in it come from tables by the column / 8 (40 is 8 x 5: `w_scr`).
+**The world is a grid of screens** (10 x 10, 100 screens, 20 prizes),
+each screen two rooms side by side: a seed builds it at the start of a dive
+(below, *The cave a seed makes*). A world column is 16-bit (400 of them:
+h_wx with h_wxh, h_t0 with h_t0h, the decoys' and the window's too), a row
+8-bit (230). A column's screen and its column in it come from tables by the
+column / 8 (40 is 8 x 5: `w_scr`); its room is the screen's left or right
+(from column 20 on), room screen * 2 + 1.
+
+**The cave a seed makes** (`asm/gen.asm`; `tools/seedlib.py` makes the
+same, step for step, for the tools and the tests). The world is 20 x 10
+rooms of 20 x 23 cells. A room's border is rock but for its openings, at
+fixed places (north and south columns 7-12, east and west rows 8-14), so
+rooms that agree on an opening join up, and their wall outlines too: each
+room's tiles are worked out on its own, an edge cell taking the next
+room's cell beside it to be its own (rock, or the opening both have). The
+library (`caves/rooms.txt`, `tools/rooms.py`: seeded cellular-automaton
+caves with the openings tunnelled to the middle, kept to what the sub can
+reach) has 13 rooms for each pattern of openings (N, E, S, W: 15
+patterns), and an entrance room for each (the surface's shaft through its
+top): 202 rooms of 464 bytes (460 cells, then the prize's place and the
+air pocket's), 35 to a bank. The seed is four digits: written to the
+MathUnit's random generator (a 32-bit xorshift: a write shifts a byte in;
+$FF first, so what was there doesn't matter), 32 bytes thrown away, then:
+- **the maze:** a random walk over the 20 x 10 grid; each room it comes to
+  first, the way it came opened (Aldous-Broder: every maze as likely;
+  about 3,600 steps);
+- **loops:** in each room, a 40 in 256 chance of a second way through
+  (south or east), so there's a way round;
+- **the rooms:** the entrance in a random top-row room; elsewhere a random
+  room of the 13 with that room's openings (`g_map`, a byte a room);
+- **the air pockets:** one in each block of 4 x 2 rooms (2 x 2 screens: 25),
+  in a random room of the block, at its pocket's place;
+- **the prizes:** in 20 of the 24 other blocks (not the entrance's: each
+  block as likely), in a random room of the block, at its prize's place.
+So the prizes spread over the whole world (about 1 in 5 dives has a prize
+in any given screen). The generator's state from before the seed goes back
+after: the hunter's start, and the rest, stay random whatever the cave.
+It takes about half a second, while the screen's dark. `tools/seedworld.py
+--check 300` checks 300 seeds: every room's outline as the whole world's,
+every prize and pocket in the sub's reach.
 
 **The screen is a tile map in RAM** (40 x 23 cells of 8 x 8 pixels, $2200),
 drawn with 7800basic's `plotmap`: MARIA reads the map live, so changing a
 byte changes the screen, and the screen costs the same however many cells
 are lit. Entering a screen copies its 920 bytes from its bank (`son_load`),
-dark, and takes out the prizes already collected. The map holds everything
+dark: its two rooms from their banks, then the prizes not yet collected
+and the air pockets laid over. The map holds everything
 the game tests (rock, prizes, the surface), so the world's ROM is only read
 on the way in. Row 23 is the status line: held, returned, the cave.
 
@@ -104,8 +138,9 @@ water). A wave only starts if the hunter is within 48 cells as the crow
 flies (the trig block's LEN): sound can't carry farther by the way round.
 
 **The hunter** (`asm/hunter.asm`) lives in the whole world, swimming a world
-cell at a time. It starts at the water farthest from the sub's start by the
-way through (`tools/cave.py`), so the world feels empty, and wanders slowly
+cell at a time. It starts in a random screen at least 5 screens (columns
+plus rows) from the sub's, at open water there (from the random generator
+the title stirred: the same cave plays differently), and wanders slowly
 between random cells (round the rock by the bug algorithm: head for the
 target; blocked, follow the wall until nearer than where it met it). When a
 wave reaches its cell, it has heard: it swims fast down the wave's
@@ -183,17 +218,16 @@ and finds the sub, the air kept full so the time is the search's (6 x 4:
 get lost and find the way back). The surface
 fills it at once; out of air (s_event 13) the dive is over.
 
-**Air pockets** (tile shape 23, `A` in the world, three cells along a
-ceiling). Water to the sub and the sound, but lit like the walls: like a
+**Air pockets** (tile shape 23, three cells along a ceiling: one in each
+block of 2 x 2 screens, at a room's pocket place, laid over the map by
+son_load). Water to the sub and the sound, but lit like the walls: like a
 prize, the ping's ring shows one when it reaches it, through rock or not
-(pk_scr/pk_cx/pk_cy from tools/cave.py, up to 4 a screen), and the rays
+(pk_scr/pk_cx/pk_cy from gen.asm, up to 4 a screen), and the rays
 and the engine's glow show them too (a rippled line, bubbles over it), and
 they fade in the dark. In one, the sub's air comes back a unit a frame
 (about 4 seconds from empty; s_fill: bubbles on TIA 1), the gauge
-redrawn every 8 units, and the pocket shows. `tools/pockets.py` places them: until all the water is within 130
-cells of air (a pocket or the surface) by the way through, the water
-farthest from any gets a pocket at the ceiling nearest it (16 in the 10 x
-10 world). The status line shows 8
+redrawn every 8 units, and the pocket shows; no air's used in one, as at
+the surface. The status line shows 8
 blocks (32 units each), and a pip sounds every half second under 40.
 
 **Decoys** (`asm/decoy.asm`): three for the dive. Button 2 drops one where
@@ -240,8 +274,13 @@ zone), its greens pulsing. Below it a sub pings: a ring of 16 dots grows
 from it (`asm/title.asm`: each the trig block's turn of (r, 0) by k/16 of a
 turn), and the red sub lurking to one side shows as the ring passes it.
 A line that turns (press fire, the goal, the buttons, "every ping is
-heard"), the best dive this session (kept in the cart's RAM), the credits;
-the theme. The title and the endings are BASIC in bank 7, the logo's
+heard", how to choose a cave), the cave (`CAVE: RANDOM`, or its four
+digits), the best dive this session (kept in the cart's RAM), the credits;
+the theme. The stick's first push shows the last cave's number (to play it
+again); then left and right pick a digit and up and down change it (it
+blinks a while); button 2 makes it RANDOM again. RANDOM draws the digits
+as the dive starts, from the generator the title stirs each frame (so the
+cave is the press's). The ending shows the cave's number. The title and the endings are BASIC in bank 7, the logo's
 graphics there too (shown while bank 7 is in); jumping there, currentbank
 is set first, so the NMI's music puts bank 7 back.
 
@@ -308,6 +347,7 @@ screens' worth more) it becomes a window round the sub.
 | zero page `w`-`z` | the assembly's pointers (BASIC must not use them) |
 | **the cart's RAM** | |
 | `$4000-$6B1F` | the sound field (a byte a cell of its window: 160 x 69) |
+| `$6C00-$6D6B` | the cave: its rooms (a byte each), the prizes', the air pockets', the start, the seed, the generator's and the title's cave line's state |
 | `$7300-$7AFF` | the wave's queue (1024 cells, a ring) |
 | `$7000-$701B` | the wave's state, the hunter's, the music's bank switch, son_solid's |
 | `$7019-$702B` | the hunter's ambush and engine, decoys, a ping's origin |

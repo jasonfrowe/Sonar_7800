@@ -1,35 +1,38 @@
 #!/usr/bin/env python3
-"""The world (caves/world.txt) to the assembly: cut into screens of 40 x 23
-cells, each cell its tile code at level 0 (tools/gfx.py):
+"""The room library (caves/rooms.txt, tools/rooms.py) to the assembly: each
+room 20 x 23 cells, each cell its tile code at level 0 (tools/gfx.py), and
+the cave a seed builds from them at the start of a dive (asm/gen.asm):
 
-  0 water, shape * 4 for rock by water (edge cells see the next screen's
-  cells, so the outlines join up), 80 a prize, 87 the surface (always lit),
-  88 solid rock or air (never drawn), 92 an air pocket (water: lit and
-  faded like the walls).
+  0 water, shape * 4 for rock by water (an edge cell takes the next room's
+  cell beside it to be its own: rock, but the openings, which rooms that
+  join agree on, so the outlines join up), 87 the surface (always lit), 88
+  solid rock or air (never drawn). The prizes and the air pockets aren't
+  in the rooms: gen.asm places them, and son_load lays them over.
 
-  src/gen/world.asm     (bank 1) the world's size, the start, the hunter's
-                        start (the water farthest from the sub's, by the
-                        way through), and tables: each screen's bank and
-                        address, the prizes, world cells to screens
-  src/gen/worldN.asm    (banks 1-6, switched in at $8000) the screens, 920
-                        bytes each, 17 to a bank (up to 102 screens; bank 7
-                        is the music's)
+  src/gen/world.asm     (bank 8) the world's size (20 x 10 rooms, 10 x 10
+                        screens), the rooms' banks and addresses, the rooms
+                        for each pattern of openings, and tables: world
+                        cells to screens and rooms
+  src/gen/worldN.asm    (banks 1-6, switched in at $8000) the rooms, 464
+                        bytes each (460 cells, then the prize's place and
+                        the air pocket's middle cell: x, y), 35 to a bank
 
-  tools/cave.py [caves/world.txt]
+  tools/cave.py [caves/rooms.txt]
 """
 
 from __future__ import annotations
 
 import sys
-from collections import deque
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import seedlib as sl  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 GEN = ROOT / "src" / "gen"
-SW, SH = 40, 23
-T, R, B, L = 1, 2, 4, 8
-PRIZE, SURFACE, SOLID, POCKET = 80, 87, 88, 92
-PER_BANK = 16384 // (SW * SH)      # 17
+SW, SH = 40, 23                    # a screen
+ROOM_BYTES = sl.RW * sl.RH + 4
+PER_BANK = 16384 // ROOM_BYTES     # 35
 BANKS = range(1, 7)                # 128K SuperGame + RAM: bank 7 the music, 8 fixed at $C000
 
 
@@ -38,142 +41,100 @@ def fail(msg):
 
 
 def main():
-    path = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "caves" / "world.txt"
-    rows = [r for r in path.read_text().splitlines() if not r.startswith(";") and r.strip("\n")]
-    H, W = len(rows), len(rows[0]) if rows else 0
-    if H % SH or W % SW or not H:
-        fail(f"{path}: {W} x {H} cells isn't a grid of {SW} x {SH} screens")
-    for i, r in enumerate(rows):
-        if len(r) != W or set(r) - set("#.~ PSA"):
-            fail(f"{path}: row {i} must be {W} of # . ~ (space) P S A")
-    cols, nrows = W // SW, H // SH
-    nscr = cols * nrows
-    if nscr > PER_BANK * len(BANKS):
-        fail(f"{nscr} screens: banks 1-6 hold {PER_BANK * len(BANKS)}")
+    path = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "caves" / "rooms.txt"
+    lib = sl.rooms(path)
+    if len(lib) > PER_BANK * len(BANKS):
+        fail(f"{len(lib)} rooms: banks 1-6 hold {PER_BANK * len(BANKS)}")
+    if len(lib) > 255:
+        fail("255 rooms at most")
+    first, count, ent = sl.tables(lib)
+    for m in range(1, 16):
+        if not count[m]:
+            fail(f"no room for openings {m}")
+    for m in range(1, 8):
+        if not any(e and (mask >> 1) == m for mask, e, _ in lib):
+            fail(f"no entrance room for openings {m << 1}")
+    starts = set()
+    for i, (mask, entrance, rows) in enumerate(lib):
+        for y, r in enumerate(rows):
+            if set(r) - set("#.~ paS"):
+                fail(f"room {i}: row {y} must be # . ~ (space) p a S")
+        p, a, s = sl.places(rows)
+        if not p or not a:
+            fail(f"room {i}: no prize's place (p) or air pocket's (aaa)")
+        if entrance:
+            if not s:
+                fail(f"room {i}: an entrance with no start (S)")
+            starts.add(s)
+        # the openings: where the mask says, and only there
+        for x in range(sl.RW):
+            for y, bit in ((0, sl.N), (sl.RH - 1, sl.S)):
+                wet = rows[y][x] not in "# "
+                if wet != (x in range(7, 13) and bool(mask & bit)):
+                    fail(f"room {i}: its edge at ({x}, {y}) doesn't match its openings {mask}")
+        for y in range(sl.RH):
+            for x, bit in ((sl.RW - 1, sl.E), (0, sl.W)):
+                wet = rows[y][x] != "#"
+                if wet != (y in range(8, 15) and bool(mask & bit)):
+                    fail(f"room {i}: its edge at ({x}, {y}) doesn't match its openings {mask}")
+    if len(starts) != 1:
+        fail(f"the entrance rooms' starts differ: {starts}")
+    (ex, ey), = starts
 
-    def wet(x, y):
-        return 0 <= x < W and 0 <= y < H and rows[y][x] in ".~PSA"
-    code = [[0] * W for _ in range(H)]
-    start, prizes = None, []
-    for y in range(H):
-        for x in range(W):
-            c = rows[y][x]
-            if c == "S":
-                start = (x, y)
-            if c == "P":
-                code[y][x] = PRIZE
-                prizes.append((x, y))
-            elif c == "~":
-                code[y][x] = SURFACE
-            elif c == "A":
-                code[y][x] = POCKET
-            elif c == " ":
-                code[y][x] = SOLID
-            elif c == "#":
-                sides = ((T if wet(x, y - 1) else 0) | (R if wet(x + 1, y) else 0)
-                         | (B if wet(x, y + 1) else 0) | (L if wet(x - 1, y) else 0))
-                if sides:
-                    code[y][x] = sides * 4
-                else:
-                    corner = next((s for s, (dx, dy) in zip((16, 17, 18, 19), ((1, -1), (1, 1), (-1, 1), (-1, -1)))
-                                   if wet(x + dx, y + dy)), None)
-                    code[y][x] = corner * 4 if corner else SOLID
-    if not start:
-        fail(f"{path}: no S")
-    if len(prizes) > 32:
-        fail(f"{len(prizes)} prizes: 32 at most (the collected flags are 4 bytes)")
-    if W > 511 or H > 254:
-        fail(f"{W} x {H} cells: a world column is 9 bits (12 screens across), a row 8 (11 down)")
-    # the sound field (the cart's RAM) is a window of the world, up to 4 x 3
-    # screens, round the sub (asm/waveinit.asm moves it)
-    fcols, frows = min(cols, 4), min(nrows, 3)
-    # the sound's wave never runs off the world: no water on its border
-    for x in range(W):
-        for y in (0, H - 1):
-            if rows[y][x] in ".PSA":
-                fail(f"water on the world's edge at ({x}, {y})")
-    for y in range(H):
-        for x in (0, W - 1):
-            if rows[y][x] in ".~PSA":
-                fail(f"water on the world's edge at ({x}, {y})")
-    # the hunter's start: the water (not the surface) farthest from the sub's
-    # start, by the way through (the hunter fits through any water)
-    def swim(x, y):
-        return 0 <= x < W and 0 <= y < H and rows[y][x] in ".PSA"
-    dist = {start: 0}
-    q = deque([start])
-    while q:
-        x, y = q.popleft()
-        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            nb = (x + dx, y + dy)
-            if nb not in dist and swim(*nb):
-                dist[nb] = dist[(x, y)] + 1
-                q.append(nb)
-    hunter = max((c for c in dist if rows[c[1]][c[0]] == "."), key=lambda c: dist[c])
+    cols, nrows = sl.RC * sl.RW // SW, sl.RR * sl.RH // SH
+    W, H = sl.RC * sl.RW, sl.RR * sl.RH
+    nscr = cols * nrows
+    fcols, frows = 4, 3
 
     head = f"; Generated by tools/cave.py from {path.relative_to(ROOT)}. Do not edit."
     banks = {b: [head, ""] for b in BANKS}
     lo, hi, bank = [], [], []
-    for s in range(nscr):
-        sx, sy = s % cols, s // cols
-        b = BANKS[s // PER_BANK]
-        banks[b].append(f"; screen {s} ({sx}, {sy})")
-        banks[b].append(f"scr_{s}")
-        for y in range(SH):
-            banks[b].append("    .byte " + ",".join(str(code[sy * SH + y][sx * SW + x]) for x in range(SW)))
-        lo.append(f"<scr_{s}")
-        hi.append(f">scr_{s}")
+    for i, (mask, entrance, rows) in enumerate(lib):
+        b = BANKS[i // PER_BANK]
+        code = sl.room_codes(rows)
+        p, a, _ = sl.places(rows)
+        banks[b].append(f"; room {i}: openings {mask}{' (the entrance)' if entrance else ''}")
+        banks[b].append(f"room_{i}")
+        for y in range(sl.RH):
+            banks[b].append("    .byte " + ",".join(str(c) for c in code[y]))
+        banks[b].append(f"    .byte {p[0]},{p[1]},{a[0]},{a[1]}   ; the prize's place, the air pocket's")
+        lo.append(f"<room_{i}")
+        hi.append(f">room_{i}")
         bank.append(str(b - 1))          # 7800basic's bank N is N - 1 at $8000
-    sx, sy = start
+
     tab = [head, "",
            f"WORLD_COLS = {cols}", f"WORLD_ROWS = {nrows}", f"NSCREENS = {nscr}",
-           f"START_SCR = {(sy // SH) * cols + sx // SW}",
-           f"START_X = {(sx % SW) * 4 + 2}   ; the sub's centre: 160ths", f"START_Y = {(sy % SH) * 8 + 4}   ; lines",
-           f"NPRIZES = {len(prizes)}",
+           f"ROOM_W = {sl.RW}   ; a room: half a screen", f"ROOM_H = {sl.RH}",
+           f"ROOM_COLS = {sl.RC}   ; the world, in rooms", f"ROOM_ROWS = {sl.RR}",
+           f"NROOMS = {len(lib)}",
+           f"ROOM_META = {sl.RW * sl.RH}   ; (a room's prize's place, then its air pocket's)",
+           f"ENT_X = {ex}   ; the sub's start in the entrance room (cells)", f"ENT_Y = {ey}",
+           f"NPRIZES = {sl.NPRIZES}", f"NPOCKETS = {sl.NBLOCKS}",
+           f"LOOP_P = {sl.LOOP_P}   ; (of 256) a room's chance of a second way through",
+           f"GEN_WARMUP = {sl.WARMUP}",
            f"WORLD_W = {W}   ; cells", f"WORLD_H = {H}",
            f"FIELD_COLS = {fcols}   ; the sound field's window, in screens", f"FIELD_ROWS = {frows}",
-           f"FIELD_W = {fcols * SW}   ; and cells", f"FIELD_H = {frows * SH}",
-           f"HUNTER_WX = {hunter[0]}   ; the hunter's start (world cell)", f"HUNTER_WY = {hunter[1]}", "",
-           "; each screen: its address and the bank it's in (the value for $8000)",
+           f"FIELD_W = {fcols * SW}   ; and cells", f"FIELD_H = {frows * SH}", "",
+           "; each room: its address and the bank it's in (the value for $8000)",
            ]
-    # (a few to a line: dasm's lines are short)
-    for name, vals in (("scr_lo", lo), ("scr_hi", hi), ("scr_bank", bank)):
+    for name, vals in (("rm_lo", lo), ("rm_hi", hi), ("rm_bank", bank)):
         for k in range(0, len(vals), 20):
             tab.append(f"{name if k == 0 else '':8s} .byte " + ",".join(vals[k:k + 20]))
-    tab += ["", "; each prize: its screen and cell"]
-    tab.append("prz_scr  .byte " + (",".join(str((y // SH) * cols + x // SW) for x, y in prizes) or "0"))
-    tab.append("prz_cx   .byte " + (",".join(str(x % SW) for x, y in prizes) or "0"))
-    tab.append("prz_cy   .byte " + (",".join(str(y % SH) for x, y in prizes) or "0"))
-    # each air pocket (a run of A in a screen's row): its middle cell
-    pk = []
-    for y, r in enumerate(rows):
-        x = 0
-        while x < W:
-            if r[x] == "A":
-                x1 = x
-                while x1 < W and r[x1] == "A" and x1 // SW == x // SW:
-                    x1 += 1
-                pk.append(((x + x1 - 1) // 2, y))
-                x = x1
-            else:
-                x += 1
-    tab += ["", "; each air pocket: its screen and middle cell (the ring reveals it)",
-            f"NPOCKETS = {len(pk)}"]
-    for name, vals in (("pk_scr", [(y // SH) * cols + x // SW for x, y in pk]), ("pk_cx", [x % SW for x, y in pk]),
-                       ("pk_cy", [y % SH for x, y in pk])):
-        vals = vals or [0]
-        for k in range(0, len(vals), 40):
-            tab.append(f"{name if k == 0 else '':8s} .byte " + ",".join(map(str, vals[k:k + 40])))
-    tab += ["", "; world cells to screens: a column (16-bit) / 8's screen column and its",
+    tab += ["", "; the rooms for each pattern of openings (N 1, E 2, S 4, W 8): the first, how",
+            "; many; and the entrance room for each (by the openings / 2)",
+            "rf_first .byte " + ",".join(map(str, first)),
+            "rf_count .byte " + ",".join(map(str, count)),
+            "re_room  .byte " + ",".join(map(str, ent)),
+            "", "; world cells to screens: a column (16-bit) / 8's screen column and its",
             "; first column in it (40 is 8 * 5: plus the column & 7, its column in it);",
             "; a row's first screen (screen row * WORLD_COLS) and its row in it; a",
-            "; screen row's offset (row * 40)"]
+            "; room's row's offset (row * 20)"]
     for name, vals in (("x8_sc", [k * 8 // SW for k in range((W + 7) // 8)]), ("x8_l", [k * 8 % SW for k in range((W + 7) // 8)]),
                        ("wy_scr", [(y // SH) * cols for y in range(H)]), ("wy_l", [y % SH for y in range(H)])):
         for k in range(0, len(vals), 40):
             tab.append(f"{name if k == 0 else '':8s} .byte " + ",".join(map(str, vals[k:k + 40])))
-    tab.append("row40_lo .byte " + ",".join(f"<{y * SW}" for y in range(SH)))
-    tab.append("row40_hi .byte " + ",".join(f">{y * SW}" for y in range(SH)))
+    tab.append("row20_lo .byte " + ",".join(f"<{y * sl.RW}" for y in range(SH)))
+    tab.append("row20_hi .byte " + ",".join(f">{y * sl.RW}" for y in range(SH)))
     tab.append("; the sound field's rows (FIELD: asm/wave.asm; its window's), a few to a line (dasm's")
     tab.append("; lines are short)")
     for name, op in (("fld_lo", "<"), ("fld_hi", ">")):
@@ -189,10 +150,7 @@ def main():
     (GEN / "world.asm").write_text("\n".join(tab) + "\n")
     for b, lines in banks.items():
         (GEN / f"world{b}.asm").write_text("\n".join(lines) + "\n")
-    used = sorted({BANKS[s // PER_BANK] for s in range(nscr)})
-    pockets = len(pk)
-    print(f"world: {cols} x {nrows} screens (banks {used[0]}-{used[-1]}), {len(prizes)} prizes, {pockets} air pockets, start {start}, "
-          f"hunter {hunter} ({dist[hunter]} cells away)")
+    print(f"rooms: {len(lib)} (banks {BANKS[0]}-{BANKS[(len(lib) - 1) // PER_BANK]}), a world of {cols} x {nrows} screens")
 
 
 if __name__ == "__main__":
