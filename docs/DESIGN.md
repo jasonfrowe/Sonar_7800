@@ -27,7 +27,9 @@ black. The sound does most of the work, which plays to POKEY.
 | **Prizes** | Gold gems: a ping's ring always shows the prizes it reaches, through rock or not, and the engine's glow shows the ones close by. |
 | **The hunter, seen** | A red sub, facing the way it swims: a ping's ring always shows it (in the sub's screen), and within a few cells it's always seen, the blip following it. |
 | **Air** | 2.5 minutes of it, refilled at the surface; out of air, the dive's over. An 8-block gauge on the status line, and a pip when it's low. |
-| **Countermeasures** | Decoys (button 2): lent, not used up. Each pings for about 10 seconds where it was dropped (in its screen, whether the sub's there or not), lighting the walls round it and drawing the hunter; then it's spent and the sub has another. Three aboard, up to three out at once. More to come. |
+| **Countermeasures** | Decoys (button 2): three for the whole dive. Each pings for about 10 seconds where it was dropped (in its screen, whether the sub's there or not), lighting the walls round it and drawing the hunter. A hunter that reaches one is destroyed, and comes back far away (the screen farthest from the sub). More to come. |
+| **Where it is** | The hunter's ping from another screen shows its bearing: two red dots by the sub, pointing the way (the trig block's ANG, then a turn of (R, 0)), for a second and a half. |
+| **Endings** | Caught, or out of air: the dive is over (the reason, the prizes brought home). All the prizes home: the theme, and the caves are quiet again. Fire: the title. |
 | **The world** | Interconnected caves, a screen each, joined where the water reaches a screen's edge: a big world to explore (flip-screen). Hand-made, drawn as text. |
 | **Cartridge** | 128K SuperGame with 16K of RAM at $4000 (the AstroCart does SuperGame with RAM up to 512K) and two POKEYs ($0450, $0440; the music plays on one too): the RAM is the sound field; banks 1-6 the world's screens ($8000, switched); bank 7 the music and its player; bank 8 the code and the graphics ($C000, fixed). |
 | **Music** | A theme on the title; one dive song whose voices open as the sub goes deeper; a hunt song once the hunter has heard the sub, its voices opening as the hunter closes in. |
@@ -142,8 +144,9 @@ tracking the engine, 4 listening.
 - **Roaming.** Screen to screen: next, the neighbouring screen it saw
   longest ago (a visit stamp per screen), or the way toward a far sound
   (h_goal); its way there a search wave (`wave_search`: a wave from the
-  cell that isn't a sound, as far as 120 cells, stopping as it reaches the
-  hunter). It pings as it comes into a screen if the sub hasn't pinged for
+  cell that isn't a sound, all of it as far as 120 cells, so wherever the
+  hunter goes in it the way's there; done without reaching the hunter,
+  it's a miss and it picks another target). It pings as it comes into a screen if the sub hasn't pinged for
   5 seconds (QUIET_T), and every 5 seconds while the sub's quiet.
 - **A ping heard** (a fresh wave reaching it: an old wave's distances stay
   in the field but aren't heard after WAVE_FRESH frames): a coin toss, the
@@ -174,13 +177,14 @@ here).
 fills it; out of air (s_event 13) the dive is over. The status line shows 8
 blocks (32 units each), and a pip sounds every half second under 40.
 
-**Decoys** (`asm/decoy.asm`): lent, not used up. Button 2 drops one where
-the sub is (three aboard, up to three out at once). 45 frames on it pings,
-six times, 100 frames apart (about 10 seconds), in its own screen whether
-the sub's there or not: the rays go out from it (son_ping takes its
-origin, s_ox and s_oy), lighting the walls round it, and the sound goes out
-from it as a wave, so the hunter goes after it. Then it's spent and back
-aboard.
+**Decoys** (`asm/decoy.asm`): three for the dive. Button 2 drops one where
+the sub is (up to three out at once). 45 frames on it pings, six times, 100
+frames apart (about 10 seconds), in its own screen whether the sub's there
+or not: the rays go out from it (son_ping takes its origin, s_ox and s_oy),
+lighting the walls round it, and the sound goes out from it as a wave, so
+the hunter goes after it. A hunter within a cell of one is destroyed
+(`hun_respawn`: a boom; the decoy goes; the hunter comes back at open water
+in the screen farthest from the sub's).
 
 ## Music
 

@@ -54,6 +54,8 @@
  dim hpv = r
  dim hpf = s
  dim linger = u
+ dim gtimer = t
+ dim why = v
 
  rem ** asm/sonar.asm's RAM (docs/DESIGN.md)
  dim cavemap = $2200
@@ -75,6 +77,12 @@
  dim musmask = $7186
  dim mustrans = $7185
  dim hpsnd = $7082
+ dim bt = $7085
+ dim bx1 = $7086
+ dim by1 = $7087
+ dim bx2 = $7088
+ dim by2 = $7089
+ dim boom = $708A
  dim dleft = $7050
  dim don = $7051
  dim dscr = $7054
@@ -192,7 +200,8 @@ end
  savescreen
  fireheld = 1 : fire2held = 1 : click = 0
  pingv = 0 : echov = 0 : chirp = 0
- gover = 0 : dread = 0 : sting = 0 : won = 0 : hpv = 0 : linger = 0
+ gover = 0 : dread = 0 : sting = 0 : won = 0 : hpv = 0 : linger = 0 : boom = 0
+ why = 0 : gtimer = 0
  gosub music
 gameloop
  restorescreen
@@ -229,6 +238,16 @@ end
  tmp = hblipx - 4 : sy = hblipy - 4
  if hblipf then plotsprite hunter_l 2 tmp sy else plotsprite hunter_r 2 tmp sy
 drawn
+ rem ** the hunter's bearing, its ping from elsewhere: two red dots by
+ rem ** the sub, pointing the way (flickering as they fade)
+ if bt = 0 then goto drawb
+ tmp = frm & 2
+ if bt < 30 && tmp then goto drawb
+ tmp = bx1 - 2 : sy = by1 - 4
+ plotsprite pip 2 tmp sy
+ tmp = bx2 - 2 : sy = by2 - 4
+ plotsprite pip 2 tmp sy
+drawb
  rem ** the prizes the ring has reached (gold, flickering as they fade)
  for slot = 0 to 3
  if pt[slot] = 0 then goto drawp
@@ -251,19 +270,63 @@ drawd
  if switchreset then goto title
  goto gameloop
 
- rem ** caught: the sub where it was, the hunter on it, the sounds dying;
- rem ** fire goes back to the title
+ rem ** the end of a dive (why: 1 caught, 2 out of air, 3 all the prizes
+ rem ** home): the sub where it was (caught: the hunter on it), the
+ rem ** sounds dying (no clicks, no pips), and 2.5 seconds on, the ending
 caught
  gosub sounds
  tmp = subx - 4 : sy = suby - 4
  if sface then plotsprite sub_l 1 tmp sy else plotsprite sub_r 1 tmp sy
  jj = frm & 4
- if jj then plotsprite hunter_r 2 tmp sy
+ if jj && why = 1 then plotsprite hunter_r 2 tmp sy
+ drawscreen
+ if switchreset then goto title
+ gtimer = gtimer + 1
+ if gtimer < 150 then goto gameloop
+
+ rem =====================================================================
+ rem ** The ending: lost (caught, or out of air) or won (all the prizes
+ rem ** home), the prizes brought home; fire goes back to the title
+ rem =====================================================================
+finale
+ drawwait
+ AUDV0 = 0 : AUDV1 = 0
+ characterset menufont
+ P1C2 = $0E
+ clearscreen
+ if why = 3 then goto finwon
+ asm
+ jsr mus_off
+end
+ plotchars 'THE DIVE IS OVER' 2 48 6
+ if why = 1 then plotchars 'SOMETHING IN THE DARK FOUND YOU' 1 18 9
+ if why = 2 then plotchars 'YOUR AIR RAN OUT' 1 48 9
+ goto finstats
+finwon
+ musmask = $3F : mustrans = 0
+ asm
+ lda #MUS_TITLE
+ jsr mus_call
+end
+ plotchars 'ALL THE PRIZES ARE HOME!' 0 32 6
+ plotchars 'THE CAVES ARE QUIET AGAIN' 1 30 9
+finstats
+ asm
+ jsr son_endstats
+end
+ plotchars hudl 1 40 12 20
+ savescreen
+ fireheld = 1
+finloop
+ restorescreen
+ frm = frm + 1
+ tmp = frm & 32
+ if tmp then plotchars 'PRESS FIRE' 0 60 18
  drawscreen
  if switchreset then goto title
  if !joy0fire1 then fireheld = 0
  if joy0fire1 && fireheld = 0 then goto title
- goto gameloop
+ goto finloop
 
 ping
  asm
@@ -289,25 +352,28 @@ event
 end
  if sevent = 1 then chirp = 16
  if sevent = 2 then chirp = 40
- if sevent = 3 then chirp = 120 : won = 1 : gosub musichome
+ if sevent = 3 then chirp = 60 : won = 1 : why = 3 : gover = 1 : gtimer = 0 : fireheld = 1
  if sevent = 6 then dread = 90
  if sevent = 7 then sting = 40
  if sevent = 8 then chirp = 6
  if sevent = 9 then pingv = 6 : pingf = 3
  if sevent = 10 then sting = 40 : dread = 60
+ if sevent = 14 then boom = 45
  sevent = 0
  return
 evnoair
  asm
  jsr son_noair
 end
+ why = 2
  goto evover
 evcaught
  asm
  jsr son_caught
 end
+ why = 1
 evover
- gover = 1 : fireheld = 1 : sting = 60 : dread = 120 : pingv = 0
+ gover = 1 : fireheld = 1 : sting = 60 : dread = 120 : pingv = 0 : gtimer = 0
  hblipt = 0
  asm
  jsr mus_off
@@ -393,6 +459,14 @@ sounds
  if sting = 0 then AUDV0 = 0
  goto sounds2
 sounds0
+ rem ** a decoy got the hunter: a deep boom (TIA 0, over the rest)
+ if boom = 0 then goto sounds0a
+ boom = boom - 1
+ tmp = boom / 3
+ AUDC0 = 8 : AUDF0 = 31 - tmp : AUDV0 = tmp
+ if boom = 0 then AUDV0 = 0
+ goto sounds2
+sounds0a
  rem ** the hunter's ping (TIA 0, over the chirps and the sub's ping): a
  rem ** long, low "bwoong" that falls and fades (lower and longer than the
  rem ** sub's: TIA's low pure tone, 3 frames a step)
@@ -424,6 +498,7 @@ sounds2
 sounds3
  rem ** the chase: the hunter's clicks, faster as it nears (TIA 1, over
  rem ** the echo)
+ if gover then goto sounds5
  if hstate <> 1 && hstate <> 3 then goto sounds4
  if click then click = click - 1
  if click > 1 then goto sounds4
@@ -482,3 +557,4 @@ end
  incgraphic gfx/hunter_l.png 320A
  incgraphic gfx/gem.png 320A
  incgraphic gfx/decoy.png 320A
+ incgraphic gfx/pip.png 320A

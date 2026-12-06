@@ -103,9 +103,18 @@ HPING_T  = 300     ; frames between its pings at most, the sub quiet (it
                    ; looks round every 5 seconds)
 h_psnd   = $7082   ; its ping, for sonar.bas to play: 1 far off, 2 in the
                    ; sub's screen (sonar.bas clears it)
+b_ang    = $7084   ; its ping's bearing from the sub (256ths of a turn)
+b_t      = $7085   ; frames the bearing shows
+b_x1     = $7086   ; the bearing's two dots (160ths, lines), round the sub
+b_y1     = $7087
+b_x2     = $7088
+b_y2     = $7089
+BEAR_T   = 90      ; frames the bearing shows
+BEAR_R1  = 14      ; its dots' distances from the sub (lines)
+BEAR_R2  = 22
 N_SEARCH = 12      ; frames a cell, roaming to the next screen
 N_TRACK  = 9       ; frames a cell, tracking the engine (slower than the sub)
-TRACK_FIX = 24     ; frames between its fixes on the engine
+TRACK_FIX = 32     ; frames between its fixes on the engine
 LOST_T   = 120     ; frames of the engine off and the trail's lost
 LOST_PING = 180    ; frames from losing the trail to its ping
 TRACK_RANGE = 24   ; cells as the crow flies: past this, the engine's out of
@@ -279,6 +288,7 @@ ht_done
 son_hunt
     jsr hun_engine
     jsr hun_sonar
+    jsr hun_bearing
     lda h_blipt
     beq sh_noblip
     dec h_blipt
@@ -1056,6 +1066,15 @@ hn_rts
 hn_roam
     cmp #0
     bne hn_rts
+    ; (its search wave missed it: another target)
+    lda w_miss
+    beq hn_nmiss
+    lda #0
+    sta w_miss
+    lda h_srch
+    beq hn_nmiss
+    jsr hn_move
+hn_nmiss
     ; a new screen?
     lda h_scr
     cmp h_lastscr
@@ -1128,6 +1147,26 @@ hn_snd
     lda h_scr
     cmp s_scr
     beq hn_there
+    ; (from elsewhere: its bearing from the sub, the trig block's ANG)
+    jsr hun_len
+    lda h_wx
+    sec
+    sbc h_t0
+    sta MU_X
+    lda #0
+    sbc #0
+    sta MU_X+1
+    lda h_wy
+    sec
+    sbc h_t1
+    sta MU_Y
+    lda #0
+    sbc #0
+    sta MU_Y+1
+    lda MU_T+1
+    sta b_ang
+    lda #BEAR_T
+    sta b_t
     ; (nobody: roaming, it carries on; listening, it moves on now)
     lda h_srch
     bne hn_out
@@ -1184,7 +1223,7 @@ hn_fix
     bcs hn_lose
     lda w_id
     sta h_heard
-    jmp wave_start
+    jmp wave_track
 hn_quiet
     inc h_lost
     lda h_lost
@@ -1437,6 +1476,142 @@ hn_got
     lda h_ty
     sta h_t1
     jmp wave_search
+
+; the bearing's dots, round where the sub is now: (R, 0) turned by the
+; bearing (the trig block), x in 160ths (XR / 2)
+hun_bearing
+    lda b_t
+    beq hb_out
+    dec b_t
+    lda #0
+    sta MU_X+1
+    sta MU_Y
+    sta MU_Y+1
+    sta MU_T
+    lda b_ang
+    sta MU_T+1
+    lda #BEAR_R1
+    jsr hb_dot
+    stx b_x1
+    sty b_y1
+    lda #BEAR_R2
+    jsr hb_dot
+    stx b_x2
+    sty b_y2
+hb_out
+    rts
+; radius A: X, Y the dot's place
+hb_dot
+    sta MU_X
+    lda MU_X+1         ; XR / 2, signed (the sign from XR's high byte),
+    cmp #$80           ; plus the sub's x
+    ror
+    lda MU_X
+    ror
+    clc
+    adc s_subx
+    tax
+    lda MU_Y
+    clc
+    adc s_suby
+    tay
+    rts
+
+; destroyed (a decoy): it comes back far away, in the screen farthest from
+; the sub's, at open water there (s_event 14)
+hun_respawn
+    lda #14
+    sta s_event
+    ; the farthest screen (columns + rows apart)
+    lda #0
+    sta s_t2           ; the best distance
+    sta s_ray          ; and its screen
+    ldx #NSCREENS-1
+hr_scr
+    lda scr_c,x
+    sec
+    sbc s_sx
+    bcs hr_c
+    eor #$FF
+    adc #1
+hr_c
+    sta s_t0
+    lda scr_r,x
+    sec
+    sbc s_sy
+    bcs hr_r
+    eor #$FF
+    adc #1
+hr_r
+    clc
+    adc s_t0
+    cmp s_t2
+    bcc hr_next
+    sta s_t2
+    stx s_ray
+hr_next
+    dex
+    bpl hr_scr
+    ; open water in it
+    ldx s_ray
+    lda scr_c,x
+    sta s_cx
+    lda scr_r,x
+    sta s_cy
+    lda #16
+    sta h_steps
+hr_try
+    lda MU_RND
+hr_tx
+    cmp #SW_CELLS-2
+    bcc hr_txok
+    sbc #SW_CELLS-2
+    bcs hr_tx
+hr_txok
+    adc #1
+    ldx s_cx
+    clc
+    adc scr_x40,x
+    sta h_t0
+    lda MU_RND
+hr_ty
+    cmp #ROWS-2
+    bcc hr_tyok
+    sbc #ROWS-2
+    bcs hr_ty
+hr_tyok
+    adc #1
+    ldx s_cy
+    clc
+    adc scr_y23,x
+    sta h_t1
+    jsr fld_cell
+    jsr hu_pass
+    bcs hr_got
+    dec h_steps
+    bne hr_try
+hr_got
+    lda h_t0
+    sta h_wx
+    lda h_t1
+    sta h_wy
+    lda #0
+    sta h_state
+    sta h_prog
+    sta h_mode
+    sta h_srch
+    sta h_blipt
+    sta h_onscr
+    sta b_t
+    lda #$FF
+    sta h_dir
+    sta h_goal
+    lda #N_WANDER
+    sta h_n
+    lda s_ray
+    sta h_scr
+    sta h_lastscr
+    jmp hn_move
 
 ddx      .byte 0,1,0,$FF
 ddy      .byte $FF,0,1,0

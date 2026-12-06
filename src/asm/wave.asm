@@ -17,16 +17,19 @@
 ;   wave_start  a sound at the world cell (h_t0, h_t1)
 ;   wave_search the hunter's way to the world cell (h_t0, h_t1): a wave from
 ;               there that's no sound (w_kind 1: hunter.asm doesn't hear
-;               it), as far as SEARCH_MAX, and it stops when it reaches the
-;               hunter; the hunter follows it down
+;               it), as far as SEARCH_MAX (all of it: wherever the hunter
+;               goes in it, the way's there); the hunter follows it down.
+;               Done without reaching the hunter, it's a miss (w_miss: the
+;               hunter picks another target)
 ;   wave_tick   a frame of the wave
 ;
 ; This file is bank 7's (with the music and the hunter): it only uses the
 ; RAM, so it runs while bank 7 is switched in.
 
 FIELD    = $4000
-QX       = $6C00   ; the wave's queue: x and y, 512 cells each (a ring)
-QY       = $6E00
+QX       = $7300   ; the wave's queue: x and y, 1024 cells each (a ring;
+QY       = $7700   ; the head and tail 0-1023)
+w_qp     = temp5   ; (zero page) a queue page
 w_state  = $7000   ; 0 silent, 1 clearing the last wave, 2 spreading
 w_head   = $7001   ; [2] the queue's head and tail (0-511)
 w_tail   = $7003   ; [2]
@@ -49,6 +52,8 @@ w_px     = $7014   ; a cell to queue
 w_py     = $7015
 w_kind   = $7075   ; 0 a sound, 1 the hunter's search
 w_max    = $7076   ; how far it spreads (cells)
+w_miss   = $708B   ; 1: a search wave ran out without reaching the hunter
+                   ; (its target too far round the rock: it picks another)
 w_age    = $7080   ; frames since the wave started (to 255): an old wave's
                    ; distances stay in the field, but it's no longer heard
 WAVE_FRESH = 180   ; frames a wave can be heard (it's spread by then)
@@ -58,13 +63,23 @@ w_pd     = temp3
 W_ROCK   = 254
 W_QUIET  = 255
 W_PER_FRAME = 20
+W_BUSY   = 6       ; cells a frame while a ping's rays are out (they're
+                   ; costly: the frame's time is shared)
+TRACK_W  = 32      ; cells a tracking fix spreads (the engine's range)
 SEARCH_MAX = 120   ; cells: how far a search wave may spread
-CLEAR_ROWS = 8     ; rows of the last wave cleared a frame
+CLEAR_ROWS = 3     ; rows of the last wave cleared a frame
 
 wave_start
     lda #0
     sta w_kind
     lda #HEAR
+    sta w_max
+    bne ws_go
+wave_track
+    ; (a tracking fix: a sound, not far)
+    lda #0
+    sta w_kind
+    lda #TRACK_W
     sta w_max
     bne ws_go
 wave_search
@@ -73,6 +88,8 @@ wave_search
     lda #SEARCH_MAX
     sta w_max
 ws_go
+    lda #0
+    sta w_miss
     lda h_t0
     sta w_sx
     lda h_t1
@@ -171,9 +188,14 @@ wt_seed
 
 wt_spread
     lda #W_PER_FRAME
+    ldx s_ping
+    beq wt_sn
+    lda #W_BUSY
+wt_sn
     sta w_n
 wp_cell
-    ; the next cell (the queue empty: the wave's done)
+    ; the next cell (the queue empty: the wave's done; a search, not having
+    ; reached the hunter: a miss)
     lda w_head
     cmp w_tail
     bne wp_pop
@@ -182,39 +204,44 @@ wp_cell
     bne wp_pop
     lda #0
     sta w_state
+    ; (a search that didn't reach the hunter: a miss)
+    lda w_kind
+    beq wp_done
+    ldx h_wy
+    lda fld_lo,x
+    sta s_mp
+    lda fld_hi,x
+    sta s_mp+1
+    ldy h_wx
+    lda (s_mp),y
+    cmp #128
+    lda #0
+    rol
+    sta w_miss
+wp_done
     rts
 wp_pop
-    ldx w_head
-    lda w_head+1
-    bne wp_pophi
-    lda QX,x
+    lda #<QX
+    sta w_qp
+    lda #>QX
+    clc
+    adc w_head+1
+    sta w_qp+1
+    ldy w_head
+    lda (w_qp),y
     sta w_x
-    lda QY,x
+    lda w_qp+1
+    clc
+    adc #>(QY-QX)
+    sta w_qp+1
+    lda (w_qp),y
     sta w_y
-    jmp wp_popped
-wp_pophi
-    lda QX+256,x
-    sta w_x
-    lda QY+256,x
-    sta w_y
-wp_popped
-    ; (a search that has reached the hunter: done)
-    lda w_kind
-    beq wp_go
-    lda w_x
-    cmp h_wx
-    bne wp_go
-    lda w_y
-    cmp h_wy
-    bne wp_go
-    lda #0
-    sta w_state
-    rts
-wp_go
     inc w_head
     bne wp_hok
     lda w_head+1
-    eor #1
+    clc
+    adc #1
+    and #3
     sta w_head+1
 wp_hok
     ; its row, and the rows above and below; its distance
@@ -294,24 +321,27 @@ wp_out
 
 ; (w_px, w_py) into the queue, and the wave's box grows to take it in
 wq_push
-    ldx w_tail
-    lda w_tail+1
-    bne wq_hi
+    lda #<QX
+    sta w_qp
+    lda #>QX
+    clc
+    adc w_tail+1
+    sta w_qp+1
+    ldy w_tail
     lda w_px
-    sta QX,x
+    sta (w_qp),y
+    lda w_qp+1
+    clc
+    adc #>(QY-QX)
+    sta w_qp+1
     lda w_py
-    sta QY,x
-    jmp wq_inc
-wq_hi
-    lda w_px
-    sta QX+256,x
-    lda w_py
-    sta QY+256,x
-wq_inc
+    sta (w_qp),y
     inc w_tail
     bne wq_box
     lda w_tail+1
-    eor #1
+    clc
+    adc #1
+    and #3
     sta w_tail+1
 wq_box
     lda w_px

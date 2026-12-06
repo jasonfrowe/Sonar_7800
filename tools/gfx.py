@@ -20,6 +20,7 @@ nothing installed.
   hunter_l.png and left
   gem.png     a prize, as a ping finds it (8x8, its own colour)
   decoy.png   a decoy (8x8)
+  pip.png     a dot of the hunter's bearing (8x8)
 """
 
 from __future__ import annotations
@@ -152,6 +153,17 @@ GEM = [
     "........",
 ]
 
+PIP = [
+    "........",
+    "........",
+    "...##...",
+    "..####..",
+    "...##...",
+    "........",
+    "........",
+    "........",
+]
+
 DECOY = [
     "........",
     "..####..",
@@ -184,7 +196,7 @@ def main():
     sub = [[1 if c == "#" else 0 for c in r] for r in SUB]
     png(GFX / "sub_r.png", sub)
     png(GFX / "sub_l.png", [list(reversed(r)) for r in sub])
-    for name, art in (("gem", GEM), ("decoy", DECOY)):
+    for name, art in (("gem", GEM), ("decoy", DECOY), ("pip", PIP)):
         png(GFX / f"{name}.png", [[1 if c == "#" else 0 for c in r] for r in art])
     hunter = [[1 if c == "#" else 0 for c in r] for r in HUNTER]
     png(GFX / "hunter_r.png", hunter)

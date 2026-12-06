@@ -105,6 +105,7 @@ emu.register_frame_done(function()
   local mm, held = m(), {}
   local dt = f - t0
   local function go(s) step = s; t0 = f end
+  local function song() return mm:read_u8(0x7100) ~= 0 and mm:read_u8(0x7183) or -1 end
   -- (the hunter, out of the way)
   if f > 240 then mm:write_u8(0x27E3, 0); mm:write_u8(0x27E4, 0); mm:write_u8(0x27E5, 0xFF); mm:write_u8(0x27ED, 0) end
   if step == "title" then
@@ -238,7 +239,26 @@ emu.register_frame_done(function()
       mm:write_u8(0x707E, 1); mm:write_u8(0x707F, 3)
     end
     if dt == 400 then
-      check("out of air, the dive ends", mm:read_u8(0xF0) ~= 0 and mm:read_u8(0x707E) == 0); snap()
+      check("out of air, the dive ends", mm:read_u8(0xF0) ~= 0 and mm:read_u8(0x707E) == 0)
+    end
+    -- the ending: its line (PRIZES HOME, in the status line's buffer), the
+    -- music off; fire, the title (its theme)
+    if dt == 580 then
+      local h0, h1 = mm:read_u8(0x2598), mm:read_u8(0x2599)
+      check("the ending (lost): the dive is over, the prizes home", h1 - h0 == 2 and mm:read_u8(0x7100) == 0); snap()
+    end
+    if dt >= 600 and dt < 604 then held["P1 Button 1"] = true end
+    if dt == 640 then check("fire: the title", song() == 0) end
+    -- a new dive, every prize home but one, that one aboard, up to the
+    -- surface: the ending (won), and the theme
+    if dt >= 700 and dt < 704 then held["P1 Button 1"] = true end
+    if dt == 760 then
+      mm:write_u8(0x27DC, 7); mm:write_u8(0x27DB, 1)
+      mm:write_u8(0x27C6, fy * 8 + 4)
+    end
+    if dt == 960 then
+      local h0, h1 = mm:read_u8(0x2598), mm:read_u8(0x2599)
+      check("the ending (won): all the prizes home, the theme", h1 - h0 == 2 and song() == 0); snap()
       print(string.format("result %d %d", pass, total)); manager:machine():exit()
     end
   end

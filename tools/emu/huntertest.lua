@@ -160,7 +160,26 @@ emu.register_frame_done(function()
       if not near then check("it goes to the decoy", false) end
     end
     if dt > 900 and mm:read_u8(0x7051) + mm:read_u8(0x7052) + mm:read_u8(0x7053) == 0 then
-      check("the spent decoy comes back aboard", mm:read_u8(0x7050) == 3)
+      check("a spent decoy is gone for good (2 left)", mm:read_u8(0x7050) == 2)
+      go("boom")
+    end
+  elseif step == "boom" then
+    -- a decoy the hunter reaches: it's destroyed, and comes back far away
+    -- (dropped where the sub is, in the next screen; the sub then back to
+    -- the start, and the hunter put beside the decoy)
+    if dt < 4 then held["P1 Button 2"] = true end
+    if dt == 6 then
+      mm:write_u8(0x27E2, (sy // SH) * COLS + sx // SW)
+      mm:write_u8(0x27C4, (sx % SW) * 4 + 2); mm:write_u8(0x27C6, (sy % SH) * 8 + 4)
+      for a = 0x27C7, 0x27CA do mm:write_u8(a, 0) end
+    end
+    if dt == 10 then put_hunter(mm, ax + 1, ay); mm:write_u8(0x27E7, 255) end
+    if dt == 20 then
+      local hs = mm:read_u8(0x27F3)
+      local d = math.abs(mm:read_u8(0x27E3) - sx) + math.abs(mm:read_u8(0x27E4) - sy)
+      check("the hunter on a decoy is destroyed, and comes back far away", d > 40 and (mm:read_u8(0x7051) + mm:read_u8(0x7052) + mm:read_u8(0x7053)) == 0)
+      check("one decoy left", mm:read_u8(0x7050) == 1)
+      print(string.format("frame %d: the hunter back at (%d, %d), screen %d, %d cells away", f, mm:read_u8(0x27E3), mm:read_u8(0x27E4), hs, d))
       go("close")
     end
   elseif step == "close" then
@@ -182,6 +201,10 @@ emu.register_frame_done(function()
     if dt == 1 then put_hunter(mm, ax, ay); soon(); np = mm:read_u8(0x7073) end
     if dt == 40 then
       check("the sub silent, the hunter pings", mm:read_u8(0x7073) == np + 1)
+      -- its bearing: two dots by the sub, on its side (it's east of the sub)
+      local bt, bx = mm:read_u8(0x7085), mm:read_u8(0x7088)
+      check("its ping from the next screen shows its bearing (dots on its side)", bt > 0 and bx > mm:read_u8(0x27C4) + 4)
+      snap()
       local tx = mm:read_u8(0x27EB)
       check("its screen empty, it moves on (a target in another screen)", mm:read_u8(0x27ED) == 0 and tx // SW ~= ax // SW)
       print(string.format("frame %d: from screen column %d it heads for column %d", f, ax // SW, tx // SW))

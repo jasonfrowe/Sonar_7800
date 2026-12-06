@@ -1,9 +1,10 @@
-; Sonar: decoys (docs/DESIGN.md). The sub carries DECOYS. Button 2 drops one
-; where the sub is; a little after, it starts pinging, DECOY_PINGS times,
-; DECOY_GAP frames apart (about 10 seconds), then it's spent, and the sub
-; has one more to drop: decoys are lent, not used up. Up to DECOYS can be
-; out at once, each in its own screen, pinging whether the sub's there or
-; not. Each of its pings is a ping from there: the rays light the walls
+; Sonar: decoys (docs/DESIGN.md). The sub carries DECOYS for the whole dive.
+; Button 2 drops one where the sub is; a little after, it starts pinging,
+; DECOY_PINGS times, DECOY_GAP frames apart (about 10 seconds), then it's
+; spent. Up to DECOYS can be out at once, each in its own screen, pinging
+; whether the sub's there or not. A hunter that reaches one (within a cell)
+; is destroyed: the decoy goes, and the hunter comes back far away
+; (hun_respawn: s_event 14). Each of its pings is a ping from there: the rays light the walls
 ; round it (if it's in the sub's screen: son_ping from its place), and the
 ; sound goes out from it as a wave (hun_hear), so the hunter goes after the
 ; decoy.
@@ -13,7 +14,7 @@
 ;   dec_init    at the start of a dive: all of them aboard
 ;   dec_drop    button 2: drop one (s_event 11), if there's one aboard
 ;   dec_tick    a frame: their pings (s_event 9 for one in the sub's
-;               screen), and the spent ones back aboard (s_event 4)
+;               screen), and a hunter reaching one
 
 d_left   = $7050   ; decoys aboard
 d_on     = $7051   ; [3] 1 while it's out
@@ -90,6 +91,26 @@ dt_l
 dt_f
     lda d_on,x
     beq dt_next
+    ; the hunter on it: destroyed
+    lda h_wx
+    sec
+    sbc d_wx,x
+    clc
+    adc #1
+    cmp #3
+    bcs dt_miss
+    lda h_wy
+    sec
+    sbc d_wy,x
+    clc
+    adc #1
+    cmp #3
+    bcs dt_miss
+    lda #0
+    sta d_on,x
+    jsr hun_respawn
+    jmp dt_next
+dt_miss
     dec d_timer,x
     bne dt_next
     ; a ping: shown, the rays from it (in the sub's screen), a wave from it
@@ -117,14 +138,13 @@ dt_wave
     sta d_timer,x
     dec d_pings,x
     bne dt_next
-    ; spent: one more aboard
+    ; spent
     lda #0
     sta d_on,x
-    inc d_left
-    lda #4
-    sta s_event
 dt_next
     ldx s_t2
     dex
-    bpl dt_l
+    bmi dt_done
+    jmp dt_l
+dt_done
     rts

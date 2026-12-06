@@ -101,7 +101,9 @@ MU_RND   = $043E
 BANKSEL  = $8000   ; SuperGame: the bank at $8000
 
 PING_STEPS = 90    ; 4 lines a step: 360 lines, past any wall
-STEP     = $0400   ; a ray's step: 4.0 lines
+STEP     = $0800   ; a ray's step: 8.0 lines (a cell), taken every other
+                   ; frame (half the rays a frame: the ring spreads 4
+                   ; lines a frame, at half the cost)
 ACCX     = 5       ; the stick's push a frame (1/256ths): x (160ths)
 ACCY     = 10      ; and y (lines: twice as fine)
 FADE_OUT = 3       ; (a mask) level 1 lasts 3-4 passes: a pass is 46 frames
@@ -949,7 +951,10 @@ st_prn
     beq st_nh
     jsr hun_spot
 st_nh
-    ldx #0
+    ; this frame's half of the rays: odd or even
+    lda s_dist
+    and #1
+    tax
 st_ray
     lda rxh,x
     cmp #$FF
@@ -1053,8 +1058,9 @@ st_next1
     ldx s_ray
 st_next
     inx
+    inx
     cpx #NRAYS
-    beq st_fade
+    bcs st_fade
     jmp st_ray
 st_fade
     ; the fade: a row every other frame, levels 3 and 2 down by one; on
@@ -1282,9 +1288,28 @@ sna_l
     bpl sna_l
     rts
 
+; the ending's line, in the status line's buffer (its first 20 columns):
+; PRIZES HOME:  n OF  N
+son_endstats
+    ldx #19
+se_l
+    lda end_text,x
+    clc
+    adc #TEXTBASE
+    sta HUD,x
+    dex
+    bpl se_l
+    lda s_back
+    ldx #12
+    jsr sh_num
+    lda #NPRIZES
+    ldx #18
+    jmp sh_num
+
 ; (HELD's digit at 6, HOME's at 13 and 16, DECOYS' at 26, the air at 32)
 hud_text  .byte " HELD   HOME   /   DECOYS   AIR         "
 hud_won   .byte "  ALL THE PRIZES ARE HOME. WELL DONE!   "
+end_text  .byte "PRIZES HOME:    OF  "
 hud_noair .byte "  OUT OF AIR. THE DIVE IS OVER. FIRE    "
 hud_caught .byte " SOMETHING IN THE DARK FOUND YOU. FIRE  "
 bitmask   .byte 1,2,4,8,16,32,64,128
