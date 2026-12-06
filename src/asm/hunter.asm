@@ -49,6 +49,7 @@ h_t0     = $27F8   ; fld_cell's cell
 h_t1     = $27F9
 h_t2     = $7017   ; (the cart's RAM) hu_free's field byte
 h_wait   = $7018   ; frames a hunt has had no way down the wave
+h_len    = $7019   ; the straight line to the sub, in cells (hun_len)
 h_dist   = $27FA   ; cells to the target (a walk: x + y)
 h_onscr  = $27FB   ; 1 while it's in the sub's screen
 h_dcx    = $27FC   ; the cell it's drawn in (for the rays)
@@ -539,6 +540,17 @@ hu_arrive
 ; straight line to the hunter. The sound goes round the rock, so it can't
 ; carry farther than that: out of earshot even so, no wave
 hun_hear
+    jsr hun_len
+    lda h_len
+    cmp #HEAR
+    bcs hh_far
+    jmp wave_start
+hh_far
+    rts
+
+; the sub's world cell (h_t0, h_t1), and h_len: the straight line from the
+; hunter to it, in cells (the trig block's LEN; 255 for 255 and up)
+hun_len
     ldx s_sx
     lda scr_x40,x
     sta h_t0
@@ -572,13 +584,12 @@ hun_hear
     lda #0
     sbc #0
     sta MU_Y+1
-    lda MU_LEN+1
-    bne hh_far
     lda MU_LEN
-    cmp #HEAR
-    bcs hh_far
-    jmp wave_start
-hh_far
+    ldx MU_LEN+1
+    beq hl_ok
+    lda #255
+hl_ok
+    sta h_len
     rts
 
 ; a ray crossed it: the blip, where it is now

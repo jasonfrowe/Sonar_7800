@@ -24,7 +24,8 @@ black. The sound does most of the work, which plays to POKEY.
 | **The hunter** | Blind, hunts by sound: slow while searching, fast once it hears you. |
 | **Countermeasures** | When the hunters come: decoys (a noise that isn't you), and other things the sub can drop or fire, so being heard isn't always the end. |
 | **The world** | Interconnected caves, a screen each, joined where the water reaches a screen's edge: a big world to explore (flip-screen). Hand-made, drawn as text. |
-| **Cartridge** | 128K SuperGame with 16K of RAM at $4000 (the AstroCart does SuperGame with RAM up to 512K): the RAM is the sound field; banks 1-7 the world's screens ($8000, switched); bank 8 the code and the graphics ($C000, fixed). |
+| **Cartridge** | 128K SuperGame with 16K of RAM at $4000 (the AstroCart does SuperGame with RAM up to 512K) and two POKEYs ($0450, $0440; the music plays on one too): the RAM is the sound field; banks 1-6 the world's screens ($8000, switched); bank 7 the music and its player; bank 8 the code and the graphics ($C000, fixed). |
+| **Music** | A theme on the title; one dive song whose voices open as the sub goes deeper; a hunt song once the hunter has heard the sub, its voices opening as the hunter closes in. |
 | **Sound** | Travels through the water: a ping spreads as a wave through the passages, so the hunter hears by the way through, not through rock. |
 | **Display** | 320A, one colour: green phosphor on black, like a real sonar scope. |
 
@@ -39,7 +40,8 @@ automaton caves, joined into one cave the sub fits through, a shaft down
 from the surface, a prize in each far screen); edit it by hand.
 `tools/cave.py` cuts it into screens of 40 x 23 cells and works out each
 cell's tile (edge cells see the next screen's cells, so outlines join up):
-the screens go in banks 1-7, 920 bytes each, 17 to a bank; the tables (each
+the screens go in banks 1-6, 920 bytes each, 17 to a bank (102 screens);
+the tables (each
 screen's bank and address, the prizes, the start, the hunter's start, world
 cells to screens, the sound field's rows) in bank 8 with the code.
 
@@ -99,7 +101,36 @@ red blip where a ray crossed it, which stays while the hunter moves on. The
 first contact plays a sting; the hunter coming into the sub's screen, a low
 rumble. Touching the sub ends the dive.
 
+**The sub between screens.** Its position carries straight across a
+screen's edge (the world doesn't jump), and its collisions are tested
+against the world (the sound field marks every cell's rock), so just past
+an edge it meets the next screen's real cells. Only its leading edge is
+tested, the side it's moving toward, so it can always back away from a
+wall. `tools/test_world.sh` crosses every passage between screens, both
+ways.
+
 **Decoys** (to come) start their own waves, somewhere else.
+
+## Music
+
+Two POKEYs (`asm/sound.asm`: the player from Man Yells at Cloud and Cosmic
+Arc II, six voices; on one POKEY it plays the lead, the bass and the
+drums). The songs are generated (`tools/music.py`, `tools/musicgen`): a
+seed, a style and a mood each.
+
+| | |
+|---|---|
+| `MUS_TITLE` | the theme: synthwave, D minor, slow |
+| `MUS_DIVE` | the dive: minimal techno, A minor. One song for every depth: its voices open as the sub goes deeper (`divemask`: the shallows bass and hats, then pad and drums, then everything) |
+| `MUS_HUNT` | found: drum and bass, E minor, fast. Once the hunter has heard the sub; its voices open as the hunter closes in (`huntmask`, by the straight line between them: far drums, bass and hats, then harmony, then everything) |
+
+When the hunter gives up, the dive comes back; when it catches the sub, the
+music stops (the sting and the rumble are the TIA's); all the prizes home,
+the theme. The music, its player and its tables are bank 7 (12K free):
+7800basic's `userinterrupt` switches bank 7 in at $8000 to play a frame and
+puts back the bank that was in; the game's calls (`mus_call`) do the same.
+The player's RAM is the cart's ($7100 up). Layering one song by depth is
+cheap, and it grows with the world: more depth bands, the same song.
 
 ## The math unit's part
 
@@ -132,13 +163,15 @@ rumble. Touching the sub ends the dive.
 5. **The game** *(to revisit)*: the world's caves, more creatures that hunt
    differently (drawn to light; still until touched), air or hull damage,
    a light story.
-6. **Finish** *(to revisit)*: POKEY music (`musicgen`), the title, a
-   manual, real hardware, the web page (already publishing).
+6. **Finish** *(started)*: the music (the theme, the dive by depth, the
+   hunt). To come: the title, a manual, real hardware, the web page
+   (already publishing).
 
 **Room, later.** Bank 8 holds the code, 7800basic's runtime and the
-graphics, with about 2.4K left. Music (a player in the NMI) and more
-creatures will need room: data can go in banks 1-7 and be copied or
-switched in; a 256K or 512K cart (with RAM) gives more banks. The sound
+graphics, with about 2.1K left; bank 7 the music, 12K left. More
+creatures will need room: data can go in banks 1-6 and be copied or
+switched in, code can run from a switched bank the way the music does; a
+256K or 512K cart (with RAM) gives more banks. The sound
 field is a byte a cell of the whole world: past 12K of cells (about 4 x 3
 screens' worth more) it becomes a window round the sub.
 
@@ -155,4 +188,5 @@ screens' worth more) it becomes a window round the sub.
 | **the cart's RAM** | |
 | `$4000-$6B1F` | the sound field (a byte a world cell: 160 x 69) |
 | `$6C00-$6FFF` | the wave's queue (512 cells, a ring) |
-| `$7000-$7018` | the wave's state, the hunter's last wave |
+| `$7000-$701B` | the wave's state, the hunter's, the music's bank switch, son_solid's |
+| `$7100-$7183` | the music player |

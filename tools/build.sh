@@ -1,6 +1,6 @@
 #!/bin/sh
-# Build Sonar 7800 with the vendored 7800basic (needs wasmtime on the PATH)
-# and mark it for the AstroCart math unit.
+# Build Sonar 7800 with the vendored 7800basic (needs wasmtime on the PATH),
+# and finish its header: the AstroCart math unit, two POKEYs.
 #
 #   tools/build.sh   -> build/sonar.a78 (and .bin)
 #
@@ -12,9 +12,11 @@ BASDIR="$ROOT/tools/7800basic"
 WORK="$ROOT/build/work"
 PATH="$HOME/.wasmtime/bin:$PATH"
 
-# the graphics (src/gfx) and the world (src/gen/world*.asm), from their tools
+# the graphics (src/gfx), the world (src/gen/world*.asm) and the music
+# (src/gen/music.asm, sfx.asm), from their tools
 python3 "$ROOT/tools/gfx.py"
 python3 "$ROOT/tools/cave.py"
+python3 "$ROOT/tools/music.py"
 
 rm -rf "$WORK"
 mkdir -p "$WORK" "$ROOT/build"
@@ -32,6 +34,6 @@ if [ ! -f sonar.bas.a78 ] || grep -q -i -E "Fatal assembly error|Compilation fai
 fi
 cp sonar.bas.a78 "$ROOT/build/sonar.a78"
 cp sonar.bas.bin "$ROOT/build/sonar.bin"
-python3 "$ROOT/tools/a78math.py" "$ROOT/build/sonar.a78"
+python3 "$ROOT/tools/a78header.py" "$ROOT/build/sonar.a78"
 grep -E "bytes of ROM space left|used as zone memory|bytes left in the 7800basic reserved area" build.log || true
 echo "built build/sonar.a78"

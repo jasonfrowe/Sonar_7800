@@ -2,10 +2,12 @@
 -- and doesn't hear a ping from the start; it wanders; brought near (a water
 -- cell in the start screen, in the open, with a clear line to the sub), a
 -- ping draws it (the sound's wave reaches it, a ray catches it: the blip),
--- and it reaches the sub. Prints each check and "result <passed> <of>".
+-- and it reaches the sub. And the music: the theme on the title, the dive
+-- in the shallows (bass and hats: mask $22), the hunt once it has heard.
+-- Prints each check and "result <passed> <of>".
 -- RAM: s_scr $27D8, h_wx $27E3, h_wy $27E4, h_dir $27E5, h_prog $27E6,
 -- h_mode $27E8, h_state $27ED, h_blipt $27F1, h_scr $27F3; gover (BASIC's
--- k) $F0.
+-- k) $F0; the music player's mus_on $7100, mus_mask $7102, mus_cur $7183.
 local fields = {}
 for tag, port in pairs(manager:machine():ioport().ports) do
   for name, field in pairs(port.fields) do fields[name] = field end
@@ -46,17 +48,20 @@ local function check(name, ok)
   total = total + 1; if ok then pass = pass + 1 end
   print(string.format("check %s: %s", name, ok and "ok" or "FAILED"))
 end
-local f, step, t0, h0x, h0y, blip, heard = 0, "title", 0, 0, 0, false, false
+local f, step, t0, h0x, h0y, blip, heard, hunted = 0, "title", 0, 0, 0, false, false, false
 emu.register_frame_done(function()
   f = f + 1
   local mm, held = m(), {}
   local dt = f - t0
   local function go(s) step = s; t0 = f end
+  local function song() return mm:read_u8(0x7100) ~= 0 and mm:read_u8(0x7183) or -1 end
   if step == "title" then
+    if f == 150 then check("the theme on the title", song() == 0) end
     if f >= 200 and f < 204 then held["P1 Button 1"] = true end
     if f == 240 then
       h0x, h0y = mm:read_u8(0x27E3), mm:read_u8(0x27E4)
       check("the hunter starts in another screen", mm:read_u8(0x27F3) ~= mm:read_u8(0x27D8))
+      check("the dive's music, the shallows' voices", song() == 1 and mm:read_u8(0x7102) == 0x22)
       print(string.format("frame %d: the hunter at (%d, %d), screen %d", f, h0x, h0y, mm:read_u8(0x27F3)))
       go("ping1")
     end
@@ -82,7 +87,12 @@ emu.register_frame_done(function()
       print(string.format("frame %d: heard, %d frames after the ping", f, dt - 30))
     end
     if dt > 34 and mm:read_u8(0x27F1) > 0 and not blip then blip = true; snap() end
+    if heard and not hunted and song() == 2 then
+      hunted = true; check("the hunt's music once it's heard", true)
+      print(string.format("frame %d: the hunt's music, voices $%02X", f, mm:read_u8(0x7102)))
+    end
     if mm:read_u8(0xF0) ~= 0 then
+      if not hunted then check("the hunt's music once it's heard", false) end
       check("a ray catches it (the blip)", blip)
       check("it reaches the sub", true)
       print(string.format("frame %d: caught, %d frames after the ping", f, dt - 30)); snap()

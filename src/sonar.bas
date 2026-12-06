@@ -9,13 +9,18 @@
  rem ** of screens; asm/sonar.asm has the screen's tile map, the sub, the
  rem ** ping ring, the fade and the status line; asm/wave.asm sound that
  rem ** travels through the water; asm/hunter.asm the hunter, far away at
- rem ** first, that hunts by sound. The sounds are the TIA's, for now.
+ rem ** first, that hunts by sound. The music (asm/sound.asm, tools/music.py:
+ rem ** two POKEYs, or one) lives in bank 7: the theme, the dive (it builds
+ rem ** as the sub goes deeper) and the hunt (it builds as the hunter closes
+ rem ** in). The effects are the TIA's.
 
  rem ** 128K SuperGame with 16K of RAM at $4000 (the sound field: wave.asm).
- rem ** Banks 1-7 switched in at $8000: the world's screens (son_load and
- rem ** wave_init switch them in). Bank 8, fixed at $C000: all the code (it
- rem ** switches $8000 itself) and the graphics (where MARIA can always read
- rem ** them). Bank 1 starts the program: it goes straight to bank 8.
+ rem ** Banks 1-6 switched in at $8000: the world's screens (son_load and
+ rem ** wave_init switch them in). Bank 7: the music and its player (the NMI
+ rem ** switches it in to play a frame, and back). Bank 8, fixed at $C000:
+ rem ** all the code (it switches $8000 itself) and the graphics (where MARIA
+ rem ** can always read them). Bank 1 starts the program: it goes straight
+ rem ** to bank 8.
  set romsize 128kRAM
  displaymode 320A
  set zoneheight 8
@@ -40,6 +45,7 @@
  dim gover = k
  dim dread = l
  dim sting = m
+ dim won = n
 
  rem ** asm/sonar.asm's RAM (docs/DESIGN.md)
  dim cavemap = $2200
@@ -55,9 +61,13 @@
  dim hblipx = $27EF
  dim hblipy = $27F0
  dim hblipt = $27F1
+ dim ssy = $27DA
+ dim hstate = $27ED
+ dim hlen = $7019
+ dim musmask = $7102
 
  rem =====================================================================
- rem ** Banks 1-7: the world's screens (tools/cave.py: 17 to a bank)
+ rem ** Banks 1-6: the world's screens (tools/cave.py: 17 to a bank)
  rem =====================================================================
  inline world1.asm
  bank 2
@@ -70,8 +80,14 @@
  inline world5.asm
  bank 6
  inline world6.asm
+
+ rem =====================================================================
+ rem ** Bank 7: the music and its player (asm/sound.asm, gen/music.asm)
+ rem =====================================================================
  bank 7
- inline world7.asm
+ inline sound.asm
+ inline music.asm
+ inline sfx.asm
 
  rem =====================================================================
  rem ** Bank 8 (fixed at $C000): the code and the graphics
@@ -96,6 +112,9 @@ end
  sta tmp
 end
  if tmp <> $A2 then goto nomath
+ asm
+ jsr mus_boot
+end
 
 title
  drawwait
@@ -107,6 +126,11 @@ title
  plotchars 'FIND THE PRIZES IN THE CAVES' 1 24 12
  plotchars 'AND BRING THEM TO THE SURFACE' 1 22 13
  savescreen
+ asm
+ lda #MUS_TITLE
+ jsr mus_call
+end
+ musmask = $3F
  fireheld = 1
 titleloop
  restorescreen
@@ -138,7 +162,8 @@ end
  plotchars hudr 1 80 23 20
  savescreen
  fireheld = 1 : pingv = 0 : echov = 0 : chirp = 0
- gover = 0 : dread = 0 : sting = 0
+ gover = 0 : dread = 0 : sting = 0 : won = 0
+ gosub music
 gameloop
  restorescreen
  frm = frm + 1
@@ -156,6 +181,8 @@ gameloop
  jsr son_hunt
 end
  if sevent then gosub event
+ tmp = frm & 15
+ if tmp = 0 && won = 0 then gosub music
  if !joy0fire1 then fireheld = 0
  if joy0fire1 && fireheld = 0 then fireheld = 1 : gosub ping
  gosub sounds
@@ -205,7 +232,7 @@ event
 end
  if sevent = 1 then chirp = 16
  if sevent = 2 then chirp = 40
- if sevent = 3 then chirp = 120
+ if sevent = 3 then chirp = 120 : won = 1 : gosub musichome
  if sevent = 6 then dread = 90
  if sevent = 7 then sting = 40
  sevent = 0
@@ -216,8 +243,57 @@ evcaught
 end
  gover = 1 : fireheld = 1 : sting = 60 : dread = 120 : pingv = 0
  hblipt = 0
+ asm
+ jsr mus_off
+end
  sevent = 0
  return
+
+ rem ** the music, every 16 frames: the dive, its voices opening with the
+ rem ** depth (the screen's row: divemask); once the hunter has heard the
+ rem ** sub, the hunt, its voices opening as the hunter closes in (the
+ rem ** straight line between them, in cells: huntmask). Voices: 1 lead,
+ rem ** 2 bass, 4 harmony, 8 pad, 16 drums, 32 hats.
+music
+ if hstate = 1 then goto musichunt
+ asm
+ lda #MUS_DIVE
+ jsr mus_call
+end
+ tmp = ssy
+ if tmp > 2 then tmp = 2
+ musmask = divemask[tmp]
+ return
+musichunt
+ asm
+ jsr hun_len
+ lda #MUS_HUNT
+ jsr mus_call
+end
+ tmp = 0
+ if hlen < 32 then tmp = 1
+ if hlen < 16 then tmp = 2
+ musmask = huntmask[tmp]
+ return
+ rem ** all the prizes home: the theme, all of it
+musichome
+ asm
+ lda #MUS_TITLE
+ jsr mus_call
+end
+ musmask = $3F
+ return
+
+ rem ** the shallows: bass and hats (a pulse and a tick); deeper: the pad
+ rem ** and the drums too; the deep: everything (one POKEY: bass, then bass
+ rem ** and drums, then the lead too)
+ data divemask
+ $22, $3A, $3F
+end
+ rem ** heard, far: drums, bass, hats; nearer: harmony; close: everything
+ data huntmask
+ $32, $36, $3F
+end
 
  rem ** the ping: a pure tone that falls and fades (TIA 0); the echo: a
  rem ** low click for the walls the ring reaches this frame, lower the
@@ -266,6 +342,20 @@ nomath
 nomathloop
  drawscreen
  goto nomathloop
+
+ rem ** the NMI's: a frame of music, bank 7 switched in to play it, and the
+ rem ** bank that was in put back
+userinterrupt
+ asm
+ lda currentbank
+ pha
+ lda #MUSIC_BANK
+ sta $8000
+ jsr snd_tick
+ pla
+ sta $8000
+ rts
+end
 
  inline sonar.asm
  inline wave.asm

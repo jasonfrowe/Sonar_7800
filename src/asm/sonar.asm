@@ -72,6 +72,7 @@ s_event  = $27DD   ; the news (sonar.bas clears it): 1 a prize, 2 prizes
 s_got    = $27DE   ; [4] the prizes collected, a bit each
 s_warp   = $27E2   ; (for tests) a screen to load before the next move
                    ; ($FF: none)
+ss_wx    = $701B   ; (the cart's RAM) son_solid's world column
 s_mp     = $FC     ; zero page (BASIC's w, x): a map row
 s_cp     = $FE     ; (y, z): the world's ROM
 
@@ -94,6 +95,43 @@ TEXTBASE = menufont - tiles   ; the font's glyph 0, as a code (its glyph
 CH_0     = 48                 ; characters
 CH_1     = 49
 CH_A     = 65
+
+; the music (sound.asm, in bank 7): the game's calls switch bank 7 in and
+; back (the NMI's snd_tick does too: sonar.bas's userinterrupt)
+MUSIC_BANK = 6     ; bank 7, for $8000
+m_save   = $701A   ; (the cart's RAM) the bank that was in
+
+; start song A, unless it's playing already
+mus_call
+    pha
+    jsr mus_in
+    pla
+    jsr mus_ensure
+    jmp mus_out
+; the music off
+mus_off
+    jsr mus_in
+    jsr mus_stop
+    jmp mus_out
+; the player's start: the POKEYs found, the effects left to sonar.bas
+mus_boot
+    jsr mus_in
+    jsr snd_init
+    lda #0
+    sta sfx_on
+    jmp mus_out
+mus_in
+    lda currentbank
+    sta m_save
+    lda #MUSIC_BANK
+    sta currentbank
+    sta BANKSEL
+    rts
+mus_out
+    lda m_save
+    sta currentbank
+    sta BANKSEL
+    rts
 
 ; s_mp to map row A (0-22)
 son_rowptr
@@ -248,20 +286,56 @@ sc_xok
     lda (s_mp),y
     rts
 
-; A = 0 if the point (s_cx, s_cy) is water: water, a prize, the surface
+; A = 0 if the point (s_cx 160ths, s_cy lines) is water (water, a prize,
+; the surface), 1 if it's rock. The point may be just off the screen: it's
+; tested against the world (the sound field marks every world cell's rock),
+; so past the edge it's the next screen's cell
 son_solid
-    jsr son_cell
-    beq ss_no
+    ; its world column: the screen's first, plus its cell (off the left: -1)
+    lda s_cx
     lsr
     lsr
-    cmp #SH_PRIZE
-    beq ss_no
-    cmp #SH_SURF
-    beq ss_no
-    lda #1
-    rts
-ss_no
+    ldx s_cx
+    cpx #208
+    bcc ss_x1
+    sec
+    sbc #64
+ss_x1
+    ldx s_sx
+    clc
+    adc scr_x40,x
+    cmp #WORLD_W
+    bcs ss_yes
+    sta ss_wx
+    ; its world row (off the top: -1)
+    lda s_cy
+    lsr
+    lsr
+    lsr
+    ldx s_cy
+    cpx #220
+    bcc ss_y1
+    sec
+    sbc #32
+ss_y1
+    ldx s_sy
+    clc
+    adc scr_y23,x
+    cmp #WORLD_H
+    bcs ss_yes
+    tax
+    lda fld_lo,x
+    sta s_cp
+    lda fld_hi,x
+    sta s_cp+1
+    ldy ss_wx
+    lda (s_cp),y
+    cmp #W_ROCK
+    beq ss_yes
     lda #0
+    rts
+ss_yes
+    lda #1
     rts
 
 son_move
@@ -342,7 +416,9 @@ sm_xgo
     ldx #2
     jsr sm_still
 sm_ygo
-    ; x: move, unless the rock's there (then bounce back, at half speed)
+    ; x: move, unless the rock's at the sub's leading edge (then bounce
+    ; back, at half speed); only the side it's moving toward is tested, so
+    ; it can always back away from a wall
     lda s_subxl
     clc
     adc s_vxl
@@ -350,16 +426,14 @@ sm_ygo
     lda s_subx
     adc s_vxh
     sta s_nxh
+    ldx #3
+    lda s_vxh
+    bpl sm_xe
+    ldx #$FD
+sm_xe
+    txa
     clc
-    adc #3
-    sta s_cx
-    lda s_suby
-    sta s_cy
-    jsr son_solid
-    bne sm_xhit
-    lda s_nxh
-    sec
-    sbc #3
+    adc s_nxh
     sta s_cx
     lda s_suby
     sta s_cy
@@ -381,16 +455,14 @@ sm_y
     lda s_suby
     adc s_vyh
     sta s_nxh
+    ldx #3
+    lda s_vyh
+    bpl sm_ye
+    ldx #$FD
+sm_ye
+    txa
     clc
-    adc #3
-    sta s_cy
-    lda s_subx
-    sta s_cx
-    jsr son_solid
-    bne sm_yhit
-    lda s_nxh
-    sec
-    sbc #3
+    adc s_nxh
     sta s_cy
     lda s_subx
     sta s_cx
@@ -405,56 +477,49 @@ sm_yhit
     ldx #2
     jsr sm_bounce
 
-    ; through a screen's edge: the next screen, the sub at its far side
+    ; through a screen's edge: the next screen, the sub where it is in the
+    ; world (its centre past the edge: 160ths 160 up, or negative)
 sm_edges
     lda s_subx
-    cmp #2
-    bcs sm_ne
-    lda s_sx
-    beq sm_ne
-    lda #157
-    sta s_subx
-    lda s_scr
+    cmp #160
+    bcc sm_xin
+    cmp #208
+    bcs sm_left
     sec
-    sbc #1
-    jmp sm_go
-sm_ne
-    lda s_subx
-    cmp #158
-    bcc sm_nee
-    lda s_sx
-    cmp #WORLD_COLS-1
-    bcs sm_nee
-    lda #2
+    sbc #160
     sta s_subx
     lda s_scr
     clc
     adc #1
     jmp sm_go
-sm_nee
-    lda s_suby
-    cmp #2
-    bcs sm_nn
-    lda s_sy
-    beq sm_nn
-    lda #ROWS*8-3
-    sta s_suby
+sm_left
+    clc
+    adc #160
+    sta s_subx
     lda s_scr
     sec
-    sbc #WORLD_COLS
+    sbc #1
     jmp sm_go
-sm_nn
+sm_xin
     lda s_suby
-    cmp #ROWS*8-2
+    cmp #ROWS*8
     bcc sm_cellat
-    lda s_sy
-    cmp #WORLD_ROWS-1
-    bcs sm_cellat
-    lda #2
+    cmp #220
+    bcs sm_up
+    sec
+    sbc #ROWS*8
     sta s_suby
     lda s_scr
     clc
     adc #WORLD_COLS
+    jmp sm_go
+sm_up
+    clc
+    adc #ROWS*8
+    sta s_suby
+    lda s_scr
+    sec
+    sbc #WORLD_COLS
 sm_go
     jsr son_load
     lda #4

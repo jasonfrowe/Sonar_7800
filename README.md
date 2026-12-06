@@ -18,7 +18,8 @@ interconnected caves, find the 8 prizes and bring them back up. Steer with
 the stick; button 1 pings. The ring of rays lights the walls as it reaches
 them, and they fade back to dark within a few seconds: keep pinging, but
 something far off in the dark hunts by sound, and the sound travels
-through the water to it, round the rock. Next: decoys to fool it. See
+through the water to it, round the rock. The music builds as you go deeper,
+and changes when you've been heard. Next: decoys to fool the hunter. See
 [docs/DESIGN.md](docs/DESIGN.md) for the decisions and the plan.
 
 ## Why the math unit
@@ -55,6 +56,9 @@ branch has the math unit and its trig block.
 | `src/asm/sonar.asm` | The screen's tile map and loader, the sub, the ping's rays, the fade, the prizes, the status line |
 | `src/asm/wave.asm` | Sound that travels through the water: the sound field (the cart's RAM), the wave |
 | `src/asm/hunter.asm` | The hunter: swims the whole world, hears a wave, follows it to the sub, shows in a ping |
+| `src/asm/sound.asm` | The POKEY music player (from Man Yells at Cloud and Cosmic Arc II), in bank 7 |
+| `src/gen/music.asm` | The songs, made by `tools/music.py` (`tools/musicgen`): the theme, the dive, the hunt |
+| `tools/a78header.py` | Finishes the header: the math unit, two POKEYs |
 | `src/gfx/` | Graphics, made by `tools/gfx.py` (committed) |
 | `src/gen/world*.asm` | The world, made by `tools/cave.py`: the tables (bank 8), the screens (banks 1-7) |
 | `caves/world.txt` | The world, drawn as text: a grid of 40 x 23 screens |
@@ -62,12 +66,11 @@ branch has the math unit and its trig block.
 | `tools/gfx.py` | The tiles (wall outlines at 4 brightness levels, a prize, the surface) and the sub, drawn in code |
 | `tools/cave.py` | The world to its screens and tiles |
 | `tools/test_ping.sh`, `tools/emu/pingtest.lua` | Headless test: dive, ping, move, ping |
-| `tools/test_world.sh`, `tools/emu/worldtest.lua` | Headless test: through a passage, a prize picked up and returned |
-| `tools/test_hunter.sh`, `tools/emu/huntertest.lua` | Headless test: the hunter starts far, wanders, hears a ping nearby, shows, catches |
+| `tools/test_world.sh`, `tools/emu/worldtest.lua` | Headless test: a prize picked up and returned; every passage between screens, both ways |
+| `tools/test_hunter.sh`, `tools/emu/huntertest.lua` | Headless test: the hunter starts far, wanders, hears a ping nearby, shows, catches; the music for each |
 | `docs/DESIGN.md` | The design: the idea, open questions, the prototype |
 | `docs/MATHUNIT.md` | The AstroCart math unit (version 2), for reference |
 | `tools/build.sh`, `tools/play.sh` | Build and run |
-| `tools/a78math.py` | Sets the .a78 header's math unit bytes |
 | `tools/7800basic/` | 7800basic (Mike Saarna), vendored |
 | `web/game.json`, `.github/workflows/web.yml` | The browser player on GitHub Pages (js7800_astrocart's shared workflow) |
 
@@ -75,7 +78,8 @@ branch has the math unit and its trig block.
 
 - Atari 7800, joystick
 - The AstroCart V4 with its math unit (version 2, with the trig block),
-  as a 128K SuperGame cart with 16K of RAM at $4000
+  as a 128K SuperGame cart with 16K of RAM at $4000 and two POKEYs
+  ($0450, $0440; the music plays on one too)
 - Tested in the a7800 fork; real hardware to come
 
 ## Related projects

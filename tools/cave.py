@@ -10,8 +10,9 @@ cells, each cell its tile code at level 0 (tools/gfx.py):
                         start (the water farthest from the sub's, by the
                         way through), and tables: each screen's bank and
                         address, the prizes, world cells to screens
-  src/gen/worldN.asm    (banks 1-7, switched in at $8000) the screens, 920
-                        bytes each, 17 to a bank (up to 119 screens)
+  src/gen/worldN.asm    (banks 1-6, switched in at $8000) the screens, 920
+                        bytes each, 17 to a bank (up to 102 screens; bank 7
+                        is the music's)
 
   tools/cave.py [caves/world.txt]
 """
@@ -28,7 +29,7 @@ SW, SH = 40, 23
 T, R, B, L = 1, 2, 4, 8
 PRIZE, SURFACE, SOLID = 80, 87, 88
 PER_BANK = 16384 // (SW * SH)      # 17
-BANKS = range(1, 8)                # 128K SuperGame + RAM: bank 8 is fixed at $C000
+BANKS = range(1, 7)                # 128K SuperGame + RAM: bank 7 the music, 8 fixed at $C000
 
 
 def fail(msg):
@@ -47,7 +48,7 @@ def main():
     cols, nrows = W // SW, H // SH
     nscr = cols * nrows
     if nscr > PER_BANK * len(BANKS):
-        fail(f"{nscr} screens: banks 1-7 hold {PER_BANK * len(BANKS)}")
+        fail(f"{nscr} screens: banks 1-6 hold {PER_BANK * len(BANKS)}")
 
     def wet(x, y):
         return 0 <= x < W and 0 <= y < H and rows[y][x] in ".~PS"

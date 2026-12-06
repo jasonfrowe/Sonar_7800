@@ -2,7 +2,9 @@
 -- ping; through the start screen's east edge on the stick (a passage
 -- found in caves/world.txt); a warp to a prize (tests may write s_warp)
 -- and the sub onto it; a warp back and up to the surface to return it; and
--- the prize stays gone. Prints each check and "result <passed> <of>".
+-- the prize stays gone; then every passage between screens, both ways:
+-- the sub crosses, keeps going (not stuck in the rock), and comes back.
+-- Prints each check and "result <passed> <of>".
 -- RAM: the map $2200 (40 x 23), sub $27C4/$27C6, s_scr $27D8, s_held $27DB,
 -- s_back $27DC, s_warp $27E2.
 local fields = {}
@@ -39,6 +41,31 @@ local pscr = (py // SH) * COLS + px // SW
 -- the surface, in the start screen
 local fx, fy
 for x = 0, W - 1 do if at(x, 1) == "~" and not fx then fx, fy = x + 4, 1 end end
+-- a passage across each edge between screens: a row of water across a
+-- screen's east edge, or a column across its south edge (room for the sub)
+local ROWS = #rows // SH
+local crossings = {}
+for sy0 = 0, ROWS - 1 do
+  for sx0 = 0, COLS - 1 do
+    local a = sy0 * COLS + sx0
+    if sx0 < COLS - 1 then
+      local ex2 = (sx0 + 1) * SW
+      for y = sy0 * SH + 1, sy0 * SH + SH - 2 do
+        local ok = true
+        for x = ex2 - 6, ex2 + 5 do if not wet(x, y) then ok = false end end
+        if ok then crossings[#crossings + 1] = {a = a, b = a + 1, x = 34, y = y % SH, dir = "P1 Right", back = "P1 Left"}; break end
+      end
+    end
+    if sy0 < ROWS - 1 then
+      local ey = (sy0 + 1) * SH
+      for x = sx0 * SW + 2, sx0 * SW + SW - 3 do
+        local ok = true
+        for y = ey - 4, ey + 3 do for dx = -2, 2 do if not wet(x + dx, y) then ok = false end end end
+        if ok then crossings[#crossings + 1] = {a = a, b = a + COLS, x = x % SW, y = SH - 4, dir = "P1 Down", back = "P1 Up"}; break end
+      end
+    end
+  end
+end
 print(string.format("frame 0: start screen %d, east passage row %s, prize at screen %d (%d, %d)", scr0, tostring(erow), pscr, px % SW, py % SH))
 local pass, total = 0, 0
 local function check(name, ok)
@@ -46,6 +73,7 @@ local function check(name, ok)
   print(string.format("check %s: %s", name, ok and "ok" or "FAILED"))
 end
 local f, step, t0 = 0, "title", 0
+local ci, cr, phase, pt, px0 = 0, nil, nil, 0, 0
 emu.register_frame_done(function()
   f = f + 1
   local mm, held = m(), {}
@@ -82,7 +110,48 @@ emu.register_frame_done(function()
     end
     if dt == 28 then
       check("the prize stays gone", mm:read_u8(0x2200 + (py % SH) * 40 + px % SW) == 0)
-      print(string.format("result %d %d", pass, total)); manager:machine():exit()
+      print(string.format("frame %d: %d passages between screens", f, #crossings))
+      ci = 0; go("cross")
+    end
+  elseif step == "cross" then
+    -- each passage: warp to its screen, the sub 6 cells from the edge
+    if dt == 1 then
+      ci = ci + 1
+      if ci > #crossings then
+        print(string.format("result %d %d", pass, total)); manager:machine():exit(); return
+      end
+      -- (the screen, the sub's place and a standstill, all at once)
+      cr = crossings[ci]; mm:write_u8(0x27E2, cr.a)
+      mm:write_u8(0x27C4, cr.x * 4 + 2); mm:write_u8(0x27C6, cr.y * 8 + 4)
+      for a = 0x27C7, 0x27CA do mm:write_u8(a, 0) end
+    end
+    if dt == 4 then phase, pt = "over", f end
+    if dt > 4 then
+      if phase == "over" then
+        held[cr.dir] = true
+        if mm:read_u8(0x27D8) == cr.b then
+          phase, pt = "beyond", f
+          px0 = cr.dir == "P1 Right" and mm:read_u8(0x27C4) or mm:read_u8(0x27C6)
+        elseif f - pt > 150 then
+          check(string.format("screen %d to %d", cr.a, cr.b), false)
+          print(string.format("check  (row %d: the sub stopped at (%d, %d) in screen %d)", cr.y, mm:read_u8(0x27C4), mm:read_u8(0x27C6), mm:read_u8(0x27D8)))
+          go("cross")
+        end
+      elseif phase == "beyond" then
+        held[cr.dir] = true
+        if f - pt == 20 then
+          local p1 = cr.dir == "P1 Right" and mm:read_u8(0x27C4) or mm:read_u8(0x27C6)
+          check(string.format("screen %d to %d, and on", cr.a, cr.b), p1 > px0 + 2)
+          phase, pt = "back", f
+        end
+      elseif phase == "back" then
+        held[cr.back] = true
+        if mm:read_u8(0x27D8) == cr.a then
+          check(string.format("screen %d back to %d", cr.b, cr.a), true); go("cross")
+        elseif f - pt > 150 then
+          check(string.format("screen %d back to %d", cr.b, cr.a), false); go("cross")
+        end
+      end
     end
   end
   for name, field in pairs(fields) do
