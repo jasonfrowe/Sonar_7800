@@ -11,7 +11,9 @@
 -- shows it, and a spent decoy comes back aboard. And its own sonar: the sub
 -- silent, it pings; in the next screen it finds nobody and moves on; in the
 -- sub's screen its ping finds the sub (it shows, and chases); the sub's own
--- ping breaks the silence. (h_pings $7073, q_t $706F, h_ptimer $7071 [2],
+-- ping breaks the silence. And getting away: tracked, the sub off to a far
+-- screen with the engine running, the hunter loses the trail and the dive's
+-- music comes back. (h_pings $7073, q_t $706F, h_ptimer $7071 [2],
 -- h_tx $27EB.)
 -- RAM: s_scr $27D8, h_wx $27E3, h_wy $27E4, h_dir $27E5, h_prog $27E6,
 -- h_n $27E7, h_mode $27E8, h_state $27ED (0 wander 1 chase 2 ambush),
@@ -85,6 +87,13 @@ for d = 12, 20 do
   end
 end
 local np = 0
+-- a far screen for the getaway: open water in the world's bottom-left screen
+local gx, gy
+for y = (H // SH - 1) * SH + 2, H - 3 do
+  for x = 3, SW - 4 do
+    if not gx and open(x, y) and open(x - 1, y) and open(x + 1, y) and open(x - 2, y) and open(x + 2, y) then gx, gy = x, y end
+  end
+end
 print(string.format("frame 0: sub at (%d, %d); the decoy's hunter at (%s, %s); the near hunter at (%s, %s)",
   sx, sy, tostring(far and far[1]), tostring(far and far[2]), tostring(hx), tostring(hy)))
 local pass, total = 0, 0
@@ -98,7 +107,7 @@ local function put_hunter(mm, x, y)
 end
 local f, step, t0, h0x, h0y = 0, "title", 0, 0, 0
 local heard, near, waited, struck, hunted, blip, pinged = false, false, false, false, false, false, false
-local lost, again = false, false
+local lost, again, freed, calm = false, false, false, false
 emu.register_frame_done(function()
   f = f + 1
   local mm, held = m(), {}
@@ -202,7 +211,31 @@ emu.register_frame_done(function()
     end
     if dt >= 610 and dt < 614 then held["P1 Button 1"] = true end
     if dt == 620 then check("the sub's ping breaks the silence", mm:read_u8(0x706F) < 5) end
-    if dt == 720 then go("near") end
+    if dt == 720 then go("escape") end
+  elseif step == "escape" then
+    -- found again (its ping, set close), then the sub far off, the engine on
+    local function soon() mm:write_u8(0x706F, 70); mm:write_u8(0x7071, 20); mm:write_u8(0x7072, 0) end
+    if dt == 1 then put_hunter(mm, fx2, fy2); soon() end
+    if dt == 60 then
+      check("tracked again", mm:read_u8(0x27ED) == 3)
+      mm:write_u8(0x27E2, (gy // SH) * COLS + gx // SW)
+      mm:write_u8(0x27C4, (gx % SW) * 4 + 2); mm:write_u8(0x27C6, (gy % SH) * 8 + 4)
+      for a = 0x27C7, 0x27CA do mm:write_u8(a, 0) end
+    end
+    if dt > 60 then held[(dt // 8) % 2 == 0 and "P1 Left" or "P1 Right"] = true end
+    if dt > 60 and not freed and mm:read_u8(0x27ED) ~= 3 then
+      freed = true; check("the sub far off, it loses the trail (engine on)", true)
+      print(string.format("frame %d: the trail lost %d frames after the sub got away", f, dt - 60))
+    end
+    if freed and not calm and song() == 1 then
+      calm = true; check("the dive's music comes back", true)
+    end
+    if dt == 400 then
+      if not freed then check("the sub far off, it loses the trail (engine on)", false) end
+      if not calm then check("the dive's music comes back", false) end
+      put_hunter(mm, 0, 0); mm:write_u8(0x27E7, 255)
+    end
+    if dt == 420 then go("near") end
   elseif step == "near" then
     -- the sub back at the start, the hunter near it; a ping
     if dt == 1 then

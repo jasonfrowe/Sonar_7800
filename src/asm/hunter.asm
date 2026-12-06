@@ -105,6 +105,10 @@ N_TRACK  = 9       ; frames a cell, tracking the engine (slower than the sub)
 TRACK_FIX = 24     ; frames between its fixes on the engine
 LOST_T   = 120     ; frames of the engine off and the trail's lost
 LOST_PING = 180    ; frames from losing the trail to its ping
+TRACK_RANGE = 24   ; cells as the crow flies: past this, the engine's out of
+                   ; earshot and the trail's lost
+TRACK_DEAF = 6     ; cell-times with no wave from its fixes reaching it
+                   ; (the sub too far by water) and the trail's lost
 h_dist   = $27FA   ; cells to the target (a walk: x + y)
 h_onscr  = $27FB   ; 1 while it's in the sub's screen
 h_dcx    = $27FC   ; the cell it's drawn in (for the rays)
@@ -567,8 +571,14 @@ hc_nowave
     beq hc_wait
     cmp #3
     bne hc_nw1
-    lda #$FF           ; (tracking: it waits for its next fix)
-    sta h_dir
+    lda #$FF           ; (tracking: it waits for its next fix; fixes that
+    sta h_dir          ; don't reach it, and the trail's lost)
+    inc h_wait
+    lda h_wait
+    cmp #TRACK_DEAF
+    bcc hc_nw3
+    jmp hn_lose
+hc_nw3
     rts
 hc_nw1
     lda #$FF
@@ -1008,9 +1018,11 @@ he_out
 ; most HPING_T frames apart while it's quiet). Its ping in the sub's screen
 ; finds the sub: it shows itself, and tracks it (state 3) by its engine:
 ; while the stick's held it has a fix every TRACK_FIX frames (a wave from
-; the sub), slower than the sub (N_TRACK); the engine off LOST_T frames and
-; the trail's lost: it holds still and listens (state 4), and pings
-; LOST_PING frames on: the sub there, it tracks it again; not, it roams.
+; the sub), slower than the sub (N_TRACK). The trail's lost when the
+; engine's off LOST_T frames, when the sub's past TRACK_RANGE cells, or when
+; its fixes stop reaching it (TRACK_DEAF: far by water, round the rock): it
+; holds still and listens (state 4), and pings LOST_PING frames on: the
+; sub there, it tracks it again; not, it roams.
 hun_sonar
     ; the time since the sub's last ping
     dec q_c
@@ -1122,6 +1134,7 @@ hn_found
     sta h_srch
     sta h_lost
     sta h_fix
+    sta h_wait
     jmp hn_fix
 
 ; tracking: a fix every TRACK_FIX frames while the engine runs; off too
@@ -1137,6 +1150,10 @@ hn_fix
     lda #TRACK_FIX
     sta h_fix
     jsr hun_len
+    ; (too far to hear the engine: lost)
+    lda h_len
+    cmp #TRACK_RANGE
+    bcs hn_lose
     lda w_id
     sta h_heard
     jmp wave_start
@@ -1146,6 +1163,7 @@ hn_quiet
     cmp #LOST_T
     bcc hn_tout
     ; lost: it holds still and listens, and pings soon
+hn_lose
     lda #4
     sta h_state
     lda #N_WANDER

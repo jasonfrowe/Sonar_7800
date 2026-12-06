@@ -155,7 +155,10 @@ tracking the engine, 4 listening.
 - **Tracking.** While the stick's held it has a fix every 24 frames (a wave
   from the sub) and follows, 9 frames a cell, slower than the sub; the
   engine heard within 7 cells finds the sub too (a strike, out of an
-  ambush). The engine off 2 seconds: the trail's lost.
+  ambush). The trail's lost when the engine's off 2 seconds, when the sub
+  gets past 24 cells (TRACK_RANGE: out of earshot), or when its fixes stop
+  reaching it (TRACK_DEAF: far by water, round the rock). So you can
+  outrun it, engine and all: it's slower than you.
 - **Listening.** Still for 3 seconds, then it pings: the sub there, it
   tracks it again; not, it roams on.
 
