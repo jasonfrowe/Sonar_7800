@@ -21,6 +21,9 @@ nothing installed.
   gem.png     a prize, as a ping finds it (8x8, its own colour)
   decoy.png   a decoy (8x8)
   pip.png     a dot of the hunter's bearing (8x8)
+  logoNN.png  the title's logo, SONAR, 256 x 40 (scanlines through it, like
+              a sonar scope), cut into 40 pieces of 32 x 8 (8 across, 5
+              down: NN = row * 8 + column)
 """
 
 from __future__ import annotations
@@ -188,6 +191,50 @@ HUNTER = [
 ]
 
 
+# the logo's letters, 11 x 10 (each square 4 x 4 pixels): S O N A R
+LOGO_LETTERS = {
+    "S": ["..#######..", ".#########.", "###.....##.", "###........", ".########..",
+          "..########.", "........###", ".##.....###", ".#########.", "..#######.."],
+    "O": ["..#######..", ".#########.", "###.....###", "###.....###", "###.....###",
+          "###.....###", "###.....###", "###.....###", ".#########.", "..#######.."],
+    "A": ["...#####...", "..#######..", ".###...###.", "###.....###", "###.....###",
+          "###########", "###########", "###.....###", "###.....###", "###.....###"],
+    "R": ["#########..", "##########.", "###.....###", "###.....###", "##########.",
+          "#########..", "###...###..", "###....###.", "###.....###", "###.....###"],
+}
+
+
+def logo_letter_n():
+    rows = []
+    for r in range(10):
+        row = ["."] * 11
+        for c in (0, 1, 2, 8, 9, 10):
+            row[c] = "#"
+        d = 2 + round(r * 0.62)
+        for c in range(d, min(d + 3, 11)):
+            row[c] = "#"
+        rows.append("".join(row))
+    return rows
+
+
+def logo():
+    """SONAR, 256 x 40: the letters 44 wide with 8 between, a scanline gap
+    every fourth row"""
+    letters = dict(LOGO_LETTERS, N=logo_letter_n())
+    img = [[0] * 256 for _ in range(40)]
+    x0 = (256 - (5 * 44 + 4 * 8)) // 2
+    for k, ch in enumerate("SONAR"):
+        for r, row in enumerate(letters[ch]):
+            for c, v in enumerate(row):
+                if v == "#":
+                    for dy in range(4):
+                        for dx in range(4):
+                            img[r * 4 + dy][x0 + k * 52 + c * 4 + dx] = 1
+    for y in range(3, 40, 4):
+        img[y] = [0] * 256
+    return img
+
+
 def main():
     GFX.mkdir(parents=True, exist_ok=True)
     gl = [glyph(s, lv) for s in range(NSHAPES) for lv in range(4)]
@@ -198,6 +245,10 @@ def main():
     png(GFX / "sub_l.png", [list(reversed(r)) for r in sub])
     for name, art in (("gem", GEM), ("decoy", DECOY), ("pip", PIP)):
         png(GFX / f"{name}.png", [[1 if c == "#" else 0 for c in r] for r in art])
+    img = logo()
+    for row in range(5):
+        for col in range(8):
+            png(GFX / f"logo{row * 8 + col:02d}.png", [r[col * 32:(col + 1) * 32] for r in img[row * 8:(row + 1) * 8]])
     hunter = [[1 if c == "#" else 0 for c in r] for r in HUNTER]
     png(GFX / "hunter_r.png", hunter)
     png(GFX / "hunter_l.png", [list(reversed(r)) for r in hunter])

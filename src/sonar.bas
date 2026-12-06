@@ -83,6 +83,11 @@
  dim bx2 = $7088
  dim by2 = $7089
  dim boom = $708A
+ dim sbest = $7096
+ dim sback = $27DC
+ dim tr = $7097
+ dim tdx = $70A0
+ dim tdy = $70B0
  dim dleft = $7050
  dim don = $7051
  dim dscr = $7054
@@ -122,6 +127,178 @@
  inline wave.asm
  inline hunter.asm
  inline decoy.asm
+ inline screen.asm
+ inline title.asm
+
+ rem =====================================================================
+ rem ** The title (bank 7, with its logo's graphics): the logo, its greens
+ rem ** pulsing; a sub pinging, its ring (asm/title.asm) showing the red
+ rem ** sub lurking by it; a line that turns (fire, the goal, the
+ rem ** controls); the best dive; fire dives
+ rem =====================================================================
+titlescr
+ drawwait
+ characterset menufont
+ BACKGRND = $00
+ P0C2 = $C8 : P1C2 = $0E : P2C2 = $46 : P3C2 = $1C
+ P5C2 = $C8 : P6C2 = $BA
+ clearscreen
+ rem ** the logo: 40 pieces of 32 x 8 (8 across, 5 down), drawn once
+ for slot = 0 to 39
+ tmp = slot & 7 : tmp = tmp * 16 : tmp = tmp + 16
+ sy = slot / 8 : sy = sy * 8 : sy = sy + 8
+ plotsprite logo00 5 tmp sy slot
+ next
+ plotchars 'A PING IN THE DARK' 1 44 7
+ asm
+ jsr t_best
+end
+ plotchars hudl 3 40 22 20
+ plotchars 'JASON ROWE 2026 - FOR THE ASTROCART' 0 10 23
+ savescreen
+ musmask = $3F : mustrans = 0
+ asm
+ lda #MUS_TITLE
+ jsr mus_call
+end
+ fireheld = 1 : tr = 0 : gtimer = 0 : chirp = 0 : pingv = 0
+titleloop
+ restorescreen
+ frm = frm + 1
+ rem ** the logo's greens, pulsing
+ tmp = frm / 8 : tmp = tmp & 7
+ P5C2 = logocol[tmp]
+ rem ** the ping: the ring grows (a line a frame), then a pause
+ if tr = 0 && gtimer = 0 then pingv = 8 : pingf = 5
+ if tr < 72 then tr = tr + 1 : goto tring
+ gtimer = gtimer + 1
+ if gtimer >= 70 then gtimer = 0 : tr = 0
+ goto tsub
+tring
+ asm
+ jsr t_ring
+end
+ tmp = frm & 1
+ if tr > 52 && tmp then goto tsub
+ for slot = 0 to 15
+ tmp = tdx[slot] - 2 : sy = tdy[slot] - 4
+ plotsprite pip 6 tmp sy
+ next
+ rem ** the ring reaching the red sub (about 50 lines off): it shows
+ if tr = 50 then chirp = 60
+tsub
+ plotsprite sub_r 1 76 108
+ if chirp = 0 then goto tline
+ chirp = chirp - 1
+ tmp = frm & 2
+ if chirp < 20 && tmp then goto tline
+ plotsprite hunter_l 2 100 116
+tline
+ rem ** the line that turns, every 2 seconds or so
+ tmp = frm / 128 : tmp = tmp & 3
+ if tmp = 0 then jj = frm & 32 : if jj then plotchars 'PRESS FIRE TO DIVE' 0 44 20
+ if tmp = 1 then plotchars 'FIND THE PRIZES, BRING THEM UP' 1 20 20
+ if tmp = 2 then plotchars 'Z: PING   X: DECOY   STICK: ENGINE' 1 12 20
+ if tmp = 3 then plotchars 'EVERY PING IS HEARD' 2 42 20
+ rem ** its ping's sound (TIA 0)
+ if pingv then AUDC0 = 4 : AUDF0 = pingf : AUDV0 = pingv : jj = frm & 3 : if jj = 0 then pingv = pingv - 1 : pingf = pingf + 1
+ if pingv = 0 then AUDV0 = 0
+ drawscreen
+ if !joy0fire1 then fireheld = 0
+ if joy0fire1 && fireheld = 0 then AUDV0 = 0 : goto game
+ goto titleloop
+
+ data logocol
+ $C4, $C6, $C8, $CA, $CC, $CA, $C8, $C6
+end
+
+ rem =====================================================================
+ rem ** The ending (bank 7): lost (caught, or out of air) or won (all the
+ rem ** prizes home), the prizes brought home, the best dive kept; fire
+ rem ** goes back to the title
+ rem =====================================================================
+finale
+ drawwait
+ AUDV0 = 0 : AUDV1 = 0
+ characterset menufont
+ P1C2 = $0E
+ clearscreen
+ if sback > sbest then sbest = sback
+ if why = 3 then goto finwon
+ asm
+ jsr mus_off
+end
+ plotchars 'THE DIVE IS OVER' 2 48 6
+ if why = 1 then plotchars 'SOMETHING IN THE DARK FOUND YOU' 1 18 9
+ if why = 2 then plotchars 'YOUR AIR RAN OUT' 1 48 9
+ goto finstats
+finwon
+ musmask = $3F : mustrans = 0
+ asm
+ lda #MUS_TITLE
+ jsr mus_call
+end
+ plotchars 'ALL THE PRIZES ARE HOME!' 0 32 6
+ plotchars 'THE CAVES ARE QUIET AGAIN' 1 30 9
+finstats
+ asm
+ jsr son_endstats
+end
+ plotchars hudl 1 40 12 20
+ savescreen
+ fireheld = 1
+finloop
+ restorescreen
+ frm = frm + 1
+ tmp = frm & 32
+ if tmp then plotchars 'PRESS FIRE' 0 60 18
+ drawscreen
+ if switchreset then goto title
+ if !joy0fire1 then fireheld = 0
+ if joy0fire1 && fireheld = 0 then goto title
+ goto finloop
+
+ rem ** the logo's pieces (tools/gfx.py), in order: plotsprite's frames
+ incgraphic gfx/logo00.png 320A
+ incgraphic gfx/logo01.png 320A
+ incgraphic gfx/logo02.png 320A
+ incgraphic gfx/logo03.png 320A
+ incgraphic gfx/logo04.png 320A
+ incgraphic gfx/logo05.png 320A
+ incgraphic gfx/logo06.png 320A
+ incgraphic gfx/logo07.png 320A
+ incgraphic gfx/logo08.png 320A
+ incgraphic gfx/logo09.png 320A
+ incgraphic gfx/logo10.png 320A
+ incgraphic gfx/logo11.png 320A
+ incgraphic gfx/logo12.png 320A
+ incgraphic gfx/logo13.png 320A
+ incgraphic gfx/logo14.png 320A
+ incgraphic gfx/logo15.png 320A
+ incgraphic gfx/logo16.png 320A
+ incgraphic gfx/logo17.png 320A
+ incgraphic gfx/logo18.png 320A
+ incgraphic gfx/logo19.png 320A
+ incgraphic gfx/logo20.png 320A
+ incgraphic gfx/logo21.png 320A
+ incgraphic gfx/logo22.png 320A
+ incgraphic gfx/logo23.png 320A
+ incgraphic gfx/logo24.png 320A
+ incgraphic gfx/logo25.png 320A
+ incgraphic gfx/logo26.png 320A
+ incgraphic gfx/logo27.png 320A
+ incgraphic gfx/logo28.png 320A
+ incgraphic gfx/logo29.png 320A
+ incgraphic gfx/logo30.png 320A
+ incgraphic gfx/logo31.png 320A
+ incgraphic gfx/logo32.png 320A
+ incgraphic gfx/logo33.png 320A
+ incgraphic gfx/logo34.png 320A
+ incgraphic gfx/logo35.png 320A
+ incgraphic gfx/logo36.png 320A
+ incgraphic gfx/logo37.png 320A
+ incgraphic gfx/logo38.png 320A
+ incgraphic gfx/logo39.png 320A
 
  rem =====================================================================
  rem ** Bank 8 (fixed at $C000): the code and the graphics
@@ -152,32 +329,16 @@ end
  asm
  jsr mus_boot
 end
+ sbest = 0
 
 title
- drawwait
- characterset menufont
- P1C2 = $0E
- clearscreen
- plotchars 'S O N A R' 0 62 6
- plotchars 'A PING IN THE DARK' 1 44 9
- plotchars 'FIND THE PRIZES IN THE CAVES' 1 24 12
- plotchars 'AND BRING THEM TO THE SURFACE' 1 22 13
- savescreen
- musmask = $3F : mustrans = 0
+ rem ** (the title, bank 7: currentbank first, so the NMI's music puts bank
+ rem ** 7 back, not some other)
  asm
- lda #MUS_TITLE
- jsr mus_call
+ lda #MUSIC_BANK
+ sta currentbank
 end
- fireheld = 1
-titleloop
- restorescreen
- frm = frm + 1
- tmp = frm & 32
- if tmp then plotchars 'PRESS FIRE' 0 60 18
- drawscreen
- if !joy0fire1 then fireheld = 0
- if joy0fire1 && fireheld = 0 then goto game
- goto titleloop
+ goto titlescr bank7
 
  rem =====================================================================
  rem ** The dive: the stick moves the sub, button 1 pings
@@ -189,7 +350,7 @@ game
  clearscreen
  asm
  jsr son_init
- jsr son_hud
+ jsr far_hud
 end
  rem ** (plotmap and plotchars take up to 32 columns: the map's 40 and the
  rem ** status line's in two halves of 20; a column is 4 of MARIA's 160ths)
@@ -215,7 +376,6 @@ gameloop
  sjoy = jj
  asm
  jsr son_move
- jsr son_tick
  jsr far_frame
 end
  if sevent then gosub event
@@ -284,49 +444,11 @@ caught
  gtimer = gtimer + 1
  if gtimer < 150 then goto gameloop
 
- rem =====================================================================
- rem ** The ending: lost (caught, or out of air) or won (all the prizes
- rem ** home), the prizes brought home; fire goes back to the title
- rem =====================================================================
-finale
- drawwait
- AUDV0 = 0 : AUDV1 = 0
- characterset menufont
- P1C2 = $0E
- clearscreen
- if why = 3 then goto finwon
  asm
- jsr mus_off
+ lda #MUSIC_BANK
+ sta currentbank
 end
- plotchars 'THE DIVE IS OVER' 2 48 6
- if why = 1 then plotchars 'SOMETHING IN THE DARK FOUND YOU' 1 18 9
- if why = 2 then plotchars 'YOUR AIR RAN OUT' 1 48 9
- goto finstats
-finwon
- musmask = $3F : mustrans = 0
- asm
- lda #MUS_TITLE
- jsr mus_call
-end
- plotchars 'ALL THE PRIZES ARE HOME!' 0 32 6
- plotchars 'THE CAVES ARE QUIET AGAIN' 1 30 9
-finstats
- asm
- jsr son_endstats
-end
- plotchars hudl 1 40 12 20
- savescreen
- fireheld = 1
-finloop
- restorescreen
- frm = frm + 1
- tmp = frm & 32
- if tmp then plotchars 'PRESS FIRE' 0 60 18
- drawscreen
- if switchreset then goto title
- if !joy0fire1 then fireheld = 0
- if joy0fire1 && fireheld = 0 then goto title
- goto finloop
+ goto finale bank7
 
 ping
  asm
@@ -348,7 +470,7 @@ event
  if sevent = 5 then goto evcaught
  if sevent = 13 then goto evnoair
  asm
- jsr son_hud
+ jsr far_hud
 end
  if sevent = 1 then chirp = 16
  if sevent = 2 then chirp = 40
@@ -363,13 +485,13 @@ end
  return
 evnoair
  asm
- jsr son_noair
+ jsr far_noair
 end
  why = 2
  goto evover
 evcaught
  asm
- jsr son_caught
+ jsr far_caught
 end
  why = 1
 evover

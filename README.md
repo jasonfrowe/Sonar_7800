@@ -59,7 +59,9 @@ branch has the math unit and its trig block.
 | `src/asm/wave.asm` | Sound that travels through the water: the sound field (the cart's RAM), the wave |
 | `src/asm/hunter.asm` | The hunter: swims the whole world, hears a wave, chases or lies in ambush; the engine's glow and noise |
 | `src/asm/decoy.asm` | Decoys: dropped, they ping from where they lie, then come back aboard |
-| `src/asm/waveinit.asm` | The sound field's start (from the world's banks) |
+| `src/asm/waveinit.asm` | The sound field's window round the sub (rebuilt from the world's banks) |
+| `src/asm/screen.asm` | The ping's rays, a frame's work (the fade, the prizes, the air), the status line (bank 7) |
+| `src/asm/title.asm` | The title's ping ring and best dive |
 | `src/asm/sound.asm` | The POKEY music player (from Man Yells at Cloud and Cosmic Arc II), in bank 7 |
 | `src/gen/music.asm` | The songs, made by `tools/music.py` (`tools/musicgen`): the theme, the dive, the hunt |
 | `tools/a78header.py` | Finishes the header: the math unit, two POKEYs |
@@ -67,7 +69,7 @@ branch has the math unit and its trig block.
 | `src/gen/world*.asm` | The world, made by `tools/cave.py`: the tables (bank 8), the screens (banks 1-7) |
 | `caves/world.txt` | The world, drawn as text: a grid of 40 x 23 screens |
 | `tools/makeworld.py` | A first draft of the world (seeded caves, a shaft from the surface, the prizes) |
-| `tools/gfx.py` | The tiles (wall outlines at 4 brightness levels, a prize, the surface) and the sub, drawn in code |
+| `tools/gfx.py` | The tiles (wall outlines at 4 brightness levels, a prize, the surface), the subs, the title's logo, drawn in code |
 | `tools/cave.py` | The world to its screens and tiles |
 | `tools/test_ping.sh`, `tools/emu/pingtest.lua` | Headless test: dive, ping, move, ping |
 | `tools/test_world.sh`, `tools/emu/worldtest.lua` | Headless test: a prize picked up and returned; every passage between screens, both ways |

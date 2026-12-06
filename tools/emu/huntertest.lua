@@ -273,7 +273,9 @@ emu.register_frame_done(function()
     if dt == 34 then pinged = true end
     if dt > 34 and not heard and mm:read_u8(0x27ED) ~= 0 then
       -- heard: an ambush, forced
-      heard = true; mm:write_u8(0x27ED, 2); mm:write_u8(0x27E7, 11)
+      -- (and the hunt's music's linger, BASIC's u at $FA, cleared: the
+      -- coin may have chosen the chase for a frame, and the music seen it)
+      heard = true; mm:write_u8(0x27ED, 2); mm:write_u8(0x27E7, 11); mm:write_u8(0xFA, 0)
       check("a ping nearby is heard", true)
       go("ambush")
     end

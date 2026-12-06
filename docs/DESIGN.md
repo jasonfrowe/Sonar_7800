@@ -223,6 +223,19 @@ puts back the bank that was in; the game's calls (`mus_call`) do the same.
 The player's RAM is the cart's ($7100 up). Layering one song by depth is
 cheap, and it grows with the world: more depth bands, the same song.
 
+## The title
+
+A logo, SONAR, 256 x 40 (`tools/gfx.py`: chunky letters with a scanline gap
+every fourth row, like a sonar scope), in 40 sprite pieces of 32 x 8 (8 a
+zone), its greens pulsing. Below it a sub pings: a ring of 16 dots grows
+from it (`asm/title.asm`: each the trig block's turn of (r, 0) by k/16 of a
+turn), and the red sub lurking to one side shows as the ring passes it.
+A line that turns (press fire, the goal, the controls, "every ping is
+heard"), the best dive this session (kept in the cart's RAM), the credits;
+the theme. The title and the endings are BASIC in bank 7, the logo's
+graphics there too (shown while bank 7 is in); jumping there, currentbank
+is set first, so the NMI's music puts bank 7 back.
+
 ## The math unit's part
 
 (docs/MATHUNIT.md: every result is ready by the next instruction.)
@@ -260,9 +273,12 @@ cheap, and it grows with the world: more depth bands, the same song.
    hunt). To come: the title, a manual, real hardware, the web page
    (already publishing).
 
-**Room, later.** Bank 8 holds the code, 7800basic's runtime and the
-graphics, with about 1.1K left (the next thing to move is more code into
-bank 7, or a 256K cart); bank 7 the music, the hunter, the wave's
+**Room, later.** Bank 8 holds the game's code, 7800basic's runtime and
+the game's graphics, about 2.9K left; bank 7 the music, the hunter, the
+wave, the decoys, the ping and a frame's work (`asm/screen.asm`), the
+title and the endings and the logo, about 1.8K left. More room: banks 3-6
+are empty (world screens fill 1-2), so code and data can move there the
+same way, or a 256K cart; bank 7 the music, the hunter, the wave's
 spreading and the decoys (they run from there: sonar.asm's `far_` calls),
 10K left. More
 creatures will need room: data can go in banks 1-6 and be copied or
