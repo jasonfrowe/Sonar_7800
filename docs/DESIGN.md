@@ -230,7 +230,7 @@ every fourth row, like a sonar scope), in 40 sprite pieces of 32 x 8 (8 a
 zone), its greens pulsing. Below it a sub pings: a ring of 16 dots grows
 from it (`asm/title.asm`: each the trig block's turn of (r, 0) by k/16 of a
 turn), and the red sub lurking to one side shows as the ring passes it.
-A line that turns (press fire, the goal, the controls, "every ping is
+A line that turns (press fire, the goal, the buttons, "every ping is
 heard"), the best dive this session (kept in the cart's RAM), the credits;
 the theme. The title and the endings are BASIC in bank 7, the logo's
 graphics there too (shown while bank 7 is in); jumping there, currentbank

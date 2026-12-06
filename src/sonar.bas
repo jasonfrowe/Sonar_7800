@@ -198,7 +198,7 @@ tline
  tmp = frm / 128 : tmp = tmp & 3
  if tmp = 0 then jj = frm & 32 : if jj then plotchars 'PRESS FIRE TO DIVE' 0 44 20
  if tmp = 1 then plotchars 'FIND THE PRIZES, BRING THEM UP' 1 20 20
- if tmp = 2 then plotchars 'Z: PING   X: DECOY   STICK: ENGINE' 1 12 20
+ if tmp = 2 then plotchars 'BUTTON 1: PING   BUTTON 2: DECOY' 1 16 20
  if tmp = 3 then plotchars 'EVERY PING IS HEARD' 2 42 20
  rem ** its ping's sound (TIA 0)
  if pingv then AUDC0 = 4 : AUDF0 = pingf : AUDV0 = pingv : jj = frm & 3 : if jj = 0 then pingv = pingv - 1 : pingf = pingf + 1
