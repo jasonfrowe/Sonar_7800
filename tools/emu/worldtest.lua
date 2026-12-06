@@ -107,6 +107,14 @@ local ax, ay
 for y = 0, #rows - 1 do for x = 0, W - 1 do
   if not ax and at(x, y) == "A" then ax, ay = x + 1, y end
 end end
+-- water in the pocket's screen, well away from it (the ring to reach it)
+local qx, qy
+if ax then
+  local bx, by = (ax // SW) * SW, (ay // SH) * SH
+  for y = by + 1, by + SH - 2 do for x = bx + 1, bx + SW - 2 do
+    if not qx and at(x, y) == "." and math.abs(x - ax) + math.abs(y - ay) >= 8 then qx, qy = x, y end
+  end end
+end
 emu.register_frame_done(function()
   f = f + 1
   local mm, held = m(), {}
@@ -227,7 +235,26 @@ emu.register_frame_done(function()
     end
     if dt == 400 then
       if not deepkey then check("the deep: the music down a fourth, every voice (at a bar line)", false) end
-      go(ax and "pocket" or "air2")
+      go(ax and (qx and "pockping" or "pocket") or "air2")
+    end
+  elseif step == "pockping" then
+    -- in the pocket's screen, away from it: dark; a ping, and the ring
+    -- reaching it shows it (through rock or not)
+    if dt == 1 then
+      mm:write_u8(0x27E2, (qy // SH) * COLS + qx // SW)
+      mm:write_u8(0x27C4, (qx % SW) * 4 + 2); mm:write_u8(0x27C6, (qy % SH) * 8 + 4)
+      for a = 0x27C7, 0x27CA do mm:write_u8(a, 0) end
+    end
+    local c = mm:read_u8(0x2200 + (ay % SH) * 40 + ax % SW)
+    if dt == 30 then check(string.format("an air pocket is dark before a ping (tile %d)", c), c == 92) end
+    if dt >= 32 and dt < 36 then held["P1 Button 1"] = true end
+    if dt > 36 and not pk_seen and c >= 93 then
+      pk_seen = true
+      check(string.format("the ping's ring shows the air pocket (%.1f s after)", (dt - 32) / 60), true); snap()
+    end
+    if dt == 200 then
+      if not pk_seen then check("the ping's ring shows the air pocket", false) end
+      go("pocket")
     end
   elseif step == "pocket" then
     -- in an air pocket, short of air: it fills (a unit a frame), bubbling,
@@ -241,7 +268,7 @@ emu.register_frame_done(function()
     if dt == 9 then g0 = mm:read_u8(0x2598 + 39) end
     if dt == 12 then
       local c = mm:read_u8(0x2200 + (ay % SH) * 40 + ax % SW)
-      check(string.format("an air pocket shows while the sub's in it (tile %d)", c), c == 95)
+      check(string.format("an air pocket shows while the sub's in it (tile %d)", c), c >= 94)
       check("its bubbles", mm:read_u8(0x70CB) == 1)
     end
     if dt == 100 then

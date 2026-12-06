@@ -38,6 +38,12 @@ prz_scr  .byte 4,3,7,16,14,20,29,38,37,31,44,48,58,60,73,76,82,88,90,99
 prz_cx   .byte 35,31,34,35,34,3,22,37,5,33,22,3,37,35,3,32,34,36,37,3
 prz_cy   .byte 5,6,11,0,10,2,19,0,17,22,1,17,3,16,5,11,17,21,13,18
 
+; each air pocket: its screen and middle cell (the ring reveals it)
+NPOCKETS = 16
+pk_scr   .byte 7,4,19,34,35,49,41,50,68,63,87,99,92,91,94,98
+pk_cx    .byte 9,25,36,8,34,34,32,35,31,2,2,8,8,5,3,3
+pk_cy    .byte 4,5,19,14,17,6,9,11,3,15,12,9,11,12,13,17
+
 ; world cells to screens: a column (16-bit) / 8's screen column and its
 ; first column in it (40 is 8 * 5: plus the column & 7, its column in it);
 ; a row's first screen (screen row * WORLD_COLS) and its row in it; a

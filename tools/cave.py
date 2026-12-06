@@ -144,6 +144,26 @@ def main():
     tab.append("prz_scr  .byte " + (",".join(str((y // SH) * cols + x // SW) for x, y in prizes) or "0"))
     tab.append("prz_cx   .byte " + (",".join(str(x % SW) for x, y in prizes) or "0"))
     tab.append("prz_cy   .byte " + (",".join(str(y % SH) for x, y in prizes) or "0"))
+    # each air pocket (a run of A in a screen's row): its middle cell
+    pk = []
+    for y, r in enumerate(rows):
+        x = 0
+        while x < W:
+            if r[x] == "A":
+                x1 = x
+                while x1 < W and r[x1] == "A" and x1 // SW == x // SW:
+                    x1 += 1
+                pk.append(((x + x1 - 1) // 2, y))
+                x = x1
+            else:
+                x += 1
+    tab += ["", "; each air pocket: its screen and middle cell (the ring reveals it)",
+            f"NPOCKETS = {len(pk)}"]
+    for name, vals in (("pk_scr", [(y // SH) * cols + x // SW for x, y in pk]), ("pk_cx", [x % SW for x, y in pk]),
+                       ("pk_cy", [y % SH for x, y in pk])):
+        vals = vals or [0]
+        for k in range(0, len(vals), 40):
+            tab.append(f"{name if k == 0 else '':8s} .byte " + ",".join(map(str, vals[k:k + 40])))
     tab += ["", "; world cells to screens: a column (16-bit) / 8's screen column and its",
             "; first column in it (40 is 8 * 5: plus the column & 7, its column in it);",
             "; a row's first screen (screen row * WORLD_COLS) and its row in it; a",
@@ -170,7 +190,7 @@ def main():
     for b, lines in banks.items():
         (GEN / f"world{b}.asm").write_text("\n".join(lines) + "\n")
     used = sorted({BANKS[s // PER_BANK] for s in range(nscr)})
-    pockets = sum(r.count("A") for r in rows) // 3
+    pockets = len(pk)
     print(f"world: {cols} x {nrows} screens (banks {used[0]}-{used[-1]}), {len(prizes)} prizes, {pockets} air pockets, start {start}, "
           f"hunter {hunter} ({dist[hunter]} cells away)")
 

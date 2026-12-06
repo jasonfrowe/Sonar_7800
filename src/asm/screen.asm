@@ -72,39 +72,35 @@ sp_prize
     lda p_id,y
     cmp #$FF
     beq sp_pnext
-    lda p_x,y          ; dx in lines: (160ths) * 2
-    sec
-    sbc s_ox
-    sta s_t0
-    lda #0
-    sbc #0
-    asl s_t0
-    rol
-    sta MU_X+1
-    lda s_t0
-    sta MU_X
-    lda p_y,y
-    sec
-    sbc s_oy
-    sta MU_Y
-    lda #0
-    sbc #0
-    sta MU_Y+1
-    lda MU_LEN+1
-    bne sp_far
-    lda MU_LEN
-    lsr
-    lsr
-    clc
-    adc #1
-    bne sp_step
-sp_far
-    lda #$FF
-sp_step
+    lda p_x,y
+    ldx p_y,y
+    jsr sp_len
     sta p_step,y
 sp_pnext
     dey
     bpl sp_prize
+    ; the air pockets: when the ring reaches each (its middle cell's centre)
+    ldy #POCKET_SLOTS-1
+sp_pock
+    lda a_cx,y
+    cmp #$FF
+    beq sp_knext
+    asl
+    asl
+    adc #2
+    sta s_t1
+    lda a_cy,y
+    asl
+    asl
+    asl
+    adc #4
+    tax
+    lda s_t1
+    jsr sp_len
+    sta a_step,y
+sp_knext
+    dey
+    bpl sp_pock
     ; and the hunter, if it's in the screen: the ring's step that reaches it
     lda #$FF
     sta h_pstep
@@ -137,6 +133,38 @@ sp_pnext
     adc #1
     sta h_pstep
 sp_out
+    rts
+
+; the ring's step that reaches (A 160ths, X lines) from the ping ($FF: too
+; far); Y kept
+sp_len
+    sec                ; dx in lines: (160ths) * 2
+    sbc s_ox
+    sta s_t0
+    lda #0
+    sbc #0
+    asl s_t0
+    rol
+    sta MU_X+1
+    lda s_t0
+    sta MU_X
+    txa
+    sec
+    sbc s_oy
+    sta MU_Y
+    lda #0
+    sbc #0
+    sta MU_Y+1
+    lda MU_LEN+1
+    bne sn_far
+    lda MU_LEN
+    lsr
+    lsr
+    clc
+    adc #1
+    rts
+sn_far
+    lda #$FF
     rts
 
 son_tick
@@ -197,6 +225,26 @@ st_pr
 st_prn
     dey
     bpl st_pr
+    ; the ring reaching an air pocket: it shows, through rock or not
+    ldy #POCKET_SLOTS-1
+st_pk
+    lda a_cx,y
+    cmp #$FF
+    beq st_pkn
+    lda a_step,y
+    cmp s_dist
+    bne st_pkn
+    sty s_t2
+    lda a_cy,y
+    jsr son_rowptr
+    ldy s_t2
+    lda a_cx,y
+    tay
+    jsr son_plit
+    ldy s_t2
+st_pkn
+    dey
+    bpl st_pk
     ; the ring reaching the hunter (still in the screen): it shows
     lda h_pstep
     cmp s_dist

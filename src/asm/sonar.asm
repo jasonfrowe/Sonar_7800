@@ -84,6 +84,12 @@ p_y      = $7034   ; [4]
 p_t      = $7038   ; [4]
 p_id     = $703C   ; [4] ($FF: none)
 p_step   = $7040   ; [4]
+; the air pockets in the sub's screen (up to POCKET_SLOTS): their middle
+; cells, and the step of the ping's ring that reaches them
+a_cx     = $70D0   ; [4] ($FF: none)
+a_cy     = $70D4   ; [4]
+a_step   = $70D8   ; [4]
+POCKET_SLOTS = 4
 s_air    = $707E   ; the air left (AIR_MAX full; 0: the dive's over)
 s_airc   = $707F   ; frames to the next unit of air used
 s_fill   = $70CB   ; 1 while an air pocket's filling the sub's air (its sound)
@@ -307,6 +313,52 @@ sl_slot
 sl_snext
     dex
     bpl sl_slot
+    ; the air pockets here: a slot each (up to POCKET_SLOTS)
+    ldy #POCKET_SLOTS-1
+    lda #$FF
+sl_aclr
+    sta a_cx,y
+    dey
+    bpl sl_aclr
+    iny
+    ldx #NPOCKETS-1
+    bmi sl_aout
+sl_aslot
+    lda pk_scr,x
+    cmp s_scr
+    bne sl_anext
+    lda pk_cx,x
+    sta a_cx,y
+    lda pk_cy,x
+    sta a_cy,y
+    lda #$FF
+    sta a_step,y
+    iny
+    cpy #POCKET_SLOTS
+    bcs sl_aout
+sl_anext
+    dex
+    bpl sl_aslot
+sl_aout
+    rts
+
+; the air pocket at column Y of the row in s_mp lit, and its cells either
+; side (Y may be at the row's ends)
+son_plit
+    dey
+    ldx #3
+pl_lit
+    cpy #40
+    bcs pl_next
+    lda (s_mp),y
+    cmp #SH_AIR*4
+    bcc pl_next
+    ora #3
+    sta (s_mp),y
+pl_next
+    iny
+    dex
+    bne pl_lit
     rts
 
 ; A = prize X's collected bit (Z clear if it's collected); X kept
@@ -642,20 +694,7 @@ sm_cellat
     bne sm_out
     ; an air pocket: lit while the sub's in it, and the air back, a unit a
     ; frame (about 4 seconds from empty)
-    dey                ; (its cells either side too)
-    ldx #3
-sm_plit
-    cpy #40
-    bcs sm_pnext
-    lda (s_mp),y
-    cmp #SH_AIR*4
-    bcc sm_pnext
-    ora #3
-    sta (s_mp),y
-sm_pnext
-    iny
-    dex
-    bne sm_plit
+    jsr son_plit
     lda s_air
     cmp #AIR_MAX
     bcs sm_out
