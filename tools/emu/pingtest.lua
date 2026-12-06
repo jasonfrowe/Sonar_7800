@@ -4,7 +4,7 @@
 -- "result <cells ever lit> <frames>".
 -- RAM: the map $2200 (40 x 24), the sub $27C4 (x) $27C6 (y), s_ping $27C0.
 -- the cave: seed SEED (default 0427; tools/seedworld.py draws it for WORLD),
--- set on the title before fire (g_seed $6D52, t_rand $6D68 0)
+-- set on the title before fire (g_seed $6CCB, t_rand $6CE4 0)
 local SEED = os.getenv("SEED") or "0427"
 do
   local sf = 0
@@ -12,8 +12,8 @@ do
     sf = sf + 1
     if sf == 150 then
       local mm = manager:machine().devices[":maincpu"].spaces["program"]
-      for i = 0, 3 do mm:write_u8(0x6D52 + i, tonumber(SEED:sub(i + 1, i + 1))) end
-      mm:write_u8(0x6D68, 0)
+      for i = 0, 3 do mm:write_u8(0x6CCB + i, tonumber(SEED:sub(i + 1, i + 1))) end
+      mm:write_u8(0x6CE4, 0)
     end
   end)
 end

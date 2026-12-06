@@ -108,13 +108,10 @@ h_psnd   = $7082   ; its ping, for sonar.bas to play: 1 far off, 2 in the
                    ; sub's screen (sonar.bas clears it)
 b_ang    = $7084   ; its ping's bearing from the sub (256ths of a turn)
 b_t      = $7085   ; frames the bearing shows
-b_x1     = $7086   ; the bearing's two dots (160ths, lines), round the sub
-b_y1     = $7087
-b_x2     = $7088
-b_y2     = $7089
+b_xs     = $70E0   ; [4] the bearing's dots (160ths, lines), round the sub
+b_ys     = $70E4   ; [4]
+b_n      = $70E8   ; how many: the nearer the hunter, the more (1-4)
 BEAR_T   = 90      ; frames the bearing shows
-BEAR_R1  = 14      ; its dots' distances from the sub (lines)
-BEAR_R2  = 22
 N_SEARCH = 12      ; frames a cell, roaming to the next screen
 N_TRACK  = 9       ; frames a cell, tracking the engine (slower than the sub)
 TRACK_FIX = 32     ; frames between its fixes on the engine
@@ -133,8 +130,8 @@ h_q      = $27FF   ; ($FF: none)
 h_heard  = $7016   ; (the cart's RAM) the wave it heard last (w_id)
 
 N_WANDER = 20      ; frames a cell, wandering (24 lines a second)
-N_HUNT   = 7       ; the chase (a little slower than the sub)
-N_AMBUSH = 11      ; an ambush, creeping in
+N_HUNT   = 6       ; the chase, to a ping (a little faster than the sub)
+N_AMBUSH = 9       ; an ambush, to a ping: creeping in
 N_STRIKE = 5       ; a strike: the engine heard close by
 ONSCR_MASK = 1     ; in the sub's screen, every other frame counts twice:
                    ; half as fast again (0: twice as fast, 3: a quarter)
@@ -1150,7 +1147,8 @@ hn_tk
     dec h_ptimer
     lda h_ptimer
     ora h_ptimer+1
-    bne hn_out
+    beq hn_ping
+    rts
     ; its ping
 hn_ping
     lda #0
@@ -1191,6 +1189,22 @@ hn_snd
     sta b_ang
     lda #BEAR_T
     sta b_t
+    ; (its dots: 4 within 40 cells as the crow flies, 3 within 80, 2
+    ; within 120, else 1)
+    ldx #1
+    lda MU_LEN+1
+    bne hn_bn
+    lda MU_LEN
+    ldx #4
+hn_bl
+    cmp #40
+    bcc hn_bn
+    sbc #40
+    dex
+    cpx #1
+    bne hn_bl
+hn_bn
+    stx b_n
     ; (nobody: roaming, it carries on; listening, it moves on now)
     lda h_srch
     bne hn_out
@@ -1514,16 +1528,22 @@ hun_bearing
     sta MU_T
     lda b_ang
     sta MU_T+1
-    lda #BEAR_R1
+    ldx b_n
+hb_l
+    dex
+    stx h_t2
+    lda hb_r,x
     jsr hb_dot
-    stx b_x1
-    sty b_y1
-    lda #BEAR_R2
-    jsr hb_dot
-    stx b_x2
-    sty b_y2
+    txa
+    ldx h_t2
+    sta b_xs,x
+    tya
+    sta b_ys,x
+    txa
+    bne hb_l
 hb_out
     rts
+hb_r     .byte 12,18,24,30   ; the dots' distances from the sub (lines)
 ; radius A: X, Y the dot's place
 hb_dot
     sta MU_X

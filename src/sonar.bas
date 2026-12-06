@@ -79,10 +79,9 @@
  dim mustrans = $7185
  dim hpsnd = $7082
  dim bt = $7085
- dim bx1 = $7086
- dim by1 = $7087
- dim bx2 = $7088
- dim by2 = $7089
+ dim bxs = $70E0
+ dim bys = $70E4
+ dim bn = $70E8
  dim boom = $708A
  dim sbest = $7096
  dim sback = $27DC
@@ -100,7 +99,7 @@
  dim honscr = $27FB
  dim sair = $707E
  dim sfill = $70CB
- dim trand = $6D68
+ dim trand = $6CE4
  dim sscr = $27D8
  dim px = $7030
  dim py = $7034
@@ -426,15 +425,15 @@ end
  tmp = hblipx - 4 : sy = hblipy - 4
  if hblipf then plotsprite hunter_l 2 tmp sy else plotsprite hunter_r 2 tmp sy
 drawn
- rem ** the hunter's bearing, its ping from elsewhere: two red dots by
- rem ** the sub, pointing the way (flickering as they fade)
+ rem ** the hunter's bearing, its ping from elsewhere: red dots by the
+ rem ** sub, pointing the way, more the nearer it is (flickering as they
+ rem ** fade)
  if bt = 0 then goto drawb
  tmp = frm & 2
  if bt < 30 && tmp then goto drawb
- tmp = bx1 - 2 : sy = by1 - 4
- plotsprite pip 2 tmp sy
- tmp = bx2 - 2 : sy = by2 - 4
- plotsprite pip 2 tmp sy
+ for slot = 0 to 3
+ if slot < bn then tmp = bxs[slot] - 2 : sy = bys[slot] - 4 : plotsprite pip 2 tmp sy
+ next
 drawb
  rem ** the prizes the ring has reached (gold, flickering as they fade)
  for slot = 0 to 3

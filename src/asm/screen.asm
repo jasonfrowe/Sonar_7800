@@ -456,17 +456,27 @@ sh_copy
     dex
     bpl sh_copy
     lda s_held
-    ldx #6
+    ldx #HUD_HELD
     jsr sh_numl
     lda s_back
-    ldx #13
+    ldx #HUD_HOME
     jsr sh_num
     lda #NPRIZES
-    ldx #16
+    ldx #HUD_HOME+3
     jsr sh_numl
     lda d_left
-    ldx #26
+    ldx #HUD_DECOY
     jsr sh_numl
+    ; the sector: the screen's column a letter (A west), its row a digit
+    ; (0 at the surface)
+    lda s_sx
+    clc
+    adc #TEXTBASE+CH_A
+    sta HUD+HUD_SECTOR
+    lda s_sy
+    clc
+    adc #TEXTBASE+CH_0
+    sta HUD+HUD_SECTOR+1
     ; the air: 8 blocks, each 32 units (a part-block shows)
     lda s_air
     clc
@@ -484,7 +494,7 @@ sh_air
     bcc sh_ab
     lda #TEXTBASE+CH_EMPTY
 sh_ab
-    sta HUD+32,x
+    sta HUD+HUD_AIR,x
     inx
     cpx #8
     bne sh_air
@@ -558,8 +568,14 @@ se_l
     ldx #18
     jmp sh_num
 
-; (HELD's digit at 6, HOME's at 13 and 16, DECOYS' at 26, the air at 32)
-hud_text  .byte " HELD   HOME   /   DECOYS   AIR         "
+; the status line: an icon each, then held, home (of all), the decoys, the
+; sector, the air's 8 blocks
+HUD_HELD = 4       ; (the columns)
+HUD_HOME = 9
+HUD_DECOY = 18
+HUD_SECTOR = 23
+HUD_AIR  = 30
+hud_text  .byte "   ",CH_HELD,"    ",CH_HOME,"  /     ",CH_DECOY,"    ",CH_SECTOR,"     ",CH_AIR,"           "
 hud_won   .byte "  ALL THE PRIZES ARE HOME. WELL DONE!   "
 end_text  .byte "PRIZES HOME:    OF  "
 hud_noair .byte "  OUT OF AIR. THE DIVE IS OVER. FIRE    "

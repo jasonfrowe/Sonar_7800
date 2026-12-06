@@ -16,10 +16,13 @@ ROOT = Path(__file__).resolve().parent.parent
 RW, RH = 20, 23                  # a room, in cells
 RC, RR = 20, 10                  # the world, in rooms
 N, E, S, W = 1, 2, 4, 8
-NPRIZES = 20
+NPRIZES = 40                     # (24-48: one in each block but the entrance's, and
+                                 # a second in NPRIZES - 24 of them)
 BLOCK_C, BLOCK_R = 4, 2          # a block of rooms (2 x 2 screens): a pocket each,
-NBLOCKS = (RC // BLOCK_C) * (RR // BLOCK_R)   # a prize in NPRIZES of them
-LOOP_P = 40                      # (of 256) a room's chance of a second way through
+NBLOCKS = (RC // BLOCK_C) * (RR // BLOCK_R)   # and a prize or two
+LOOP_P = 64                      # (of 256) a room's chance of a way east, and south,
+                                 # besides the maze's
+DEAD_P = 230                     # (of 256) a dead end's chance of a second way out
 WARMUP = 32                      # random bytes thrown away after seeding
 
 
@@ -128,18 +131,28 @@ def generate(digits, lib=None):
             left -= 1
         cur = nb
         col = cur % RC
-    # a second way through here and there (east or south), so the cave
-    # has loops
+    # more ways through (east, south), so the cave has loops
     for r in range(RC * RR):
-        v = rnd.byte()
-        if v < LOOP_P:
-            if v & 1:
-                if r < RC * (RR - 1):
-                    mask[r] |= S
-                    mask[r + RC] |= N
-            elif r % RC != RC - 1:
-                mask[r] |= E
-                mask[r + 1] |= W
+        if rnd.byte() < LOOP_P and r % RC != RC - 1:
+            mask[r] |= E
+            mask[r + 1] |= W
+        if rnd.byte() < LOOP_P and r < RC * (RR - 1):
+            mask[r] |= S
+            mask[r + RC] |= N
+    # and most dead ends a second way out (the first way round from a
+    # random one that's open and new)
+    for r in range(RC * RR):
+        m = mask[r] & 15
+        if m & (m - 1) or rnd.byte() >= DEAD_P:
+            continue
+        d0 = rnd.byte() & 3
+        for k in range(4):
+            d = (d0 + k) & 3
+            ok = (r >= RC, r % RC != RC - 1, r < RC * (RR - 1), r % RC != 0)[d]
+            if ok and not m & (N, E, S, W)[d]:
+                mask[r] |= (N, E, S, W)[d]
+                mask[r + (-RC, 1, RC, -1)[d]] |= (S, W, N, E)[d]
+                break
     # the entrance, in the top row; then a room for each place
     c0 = rnd.mod(RC)
     rmap = [0] * (RC * RR)
@@ -149,25 +162,28 @@ def generate(digits, lib=None):
             rmap[r] = ent[m >> 1]
         else:
             rmap[r] = first[m] + rnd.mod(count[m])
-    # an air pocket in each block (a room of its 8), and the prizes in
-    # NPRIZES of the blocks, not the entrance's
+    # an air pocket in each block (a room of its 8); a prize in each block
+    # but the entrance's, and a second (another of its rooms) in NPRIZES -
+    # 24 of them, each as likely
     meta = [places(rows) for _, _, rows in lib]
 
-    def pick():
-        k = rnd.byte() & 7
+    def room(k):
         return (br * BLOCK_R + (k >> 2)) * RC + bc * BLOCK_C + (k & 3)
     pockets, prizes = [], []
     for b in range(NBLOCKS):
         bc, br = b % (RC // BLOCK_C), b // (RC // BLOCK_C)
-        r = pick()
+        r = room(rnd.byte() & 7)
         pockets.append((r, meta[rmap[r]][1]))
-    need, left, sb = NPRIZES, NBLOCKS - 1, c0 // BLOCK_C
+    need, left, sb = NPRIZES - (NBLOCKS - 1), NBLOCKS - 1, c0 // BLOCK_C
     for b in range(NBLOCKS):
         if b == sb:
             continue
         bc, br = b % (RC // BLOCK_C), b // (RC // BLOCK_C)
+        k = rnd.byte() & 7
+        r = room(k)
+        prizes.append((r, meta[rmap[r]][0]))
         if rnd.mod(left) < need:
-            r = pick()
+            r = room(k ^ (1 + rnd.mod(7)))
             prizes.append((r, meta[rmap[r]][0]))
             need -= 1
         left -= 1

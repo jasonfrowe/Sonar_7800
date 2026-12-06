@@ -15,7 +15,7 @@ an Atari 7800 emulator with the AstroCart's math unit.
 
 **Status:** prototype. Dive from the surface into a world of 10 x 10
 interconnected caves (a new cave each dive, or one of 10,000 chosen by
-number on the title), find the 20 prizes and bring them back up before the
+number on the title), find the 40 prizes and bring them back up before the
 air runs out (air pockets, hidden in the dark, refill it on the way). Button 1 pings: the ring lights the walls and shows the gold
 prizes, but a red sub hunting by sound hears it, and comes (chasing, or
 creeping in to wait in ambush). Not pinging, you'll be found by its own
@@ -73,7 +73,7 @@ branch has the math unit and its trig block.
 | `caves/rooms.txt` | The room library, drawn as text: 202 rooms of 20 x 23, by their openings |
 | `tools/rooms.py` | Makes the room library (seeded caves, the openings tunnelled through) |
 | `tools/seedlib.py`, `tools/seedworld.py` | The cave a seed makes, as `gen.asm` makes it: for the tests, a look, and a check of many seeds |
-| `tools/gfx.py` | The tiles (wall outlines at 4 brightness levels, a prize, the surface), the subs, the title's logo, drawn in code |
+| `tools/gfx.py` | The tiles (wall outlines at 4 brightness levels, a prize, the surface), the subs, the title's logo, the status line's icons (in the font), drawn in code |
 | `tools/cave.py` | The room library to its tiles and tables |
 | `tools/test_ping.sh`, `tools/emu/pingtest.lua` | Headless test: dive, ping, move, ping |
 | `tools/test_world.sh`, `tools/emu/worldtest.lua` | Headless test: a prize picked up and returned; every passage between screens, both ways |

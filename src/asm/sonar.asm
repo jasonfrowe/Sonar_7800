@@ -70,7 +70,7 @@ s_event  = $27DD   ; the news (sonar.bas clears it): 1 a prize, 2 prizes
                    ; screen, the air), 13 out of air; the hunter's
                    ; (hunter.asm): 5 it caught the sub, 6 it came into the
                    ; sub's screen, 7 the first contact
-s_got    = $27DE   ; [4] the prizes collected, a bit each
+s_got    = $6CE8   ; [8] the prizes collected, a bit each (up to 64)
 s_warp   = $27E2   ; (for tests) a screen to load before the next move
                    ; ($FF: none)
 ss_wx    = $701B   ; (the cart's RAM) son_solid's world column
@@ -123,8 +123,13 @@ TEXTBASE = menufont - tiles   ; the font's glyph 0, as a code (its glyph
 CH_0     = 48                 ; characters
 CH_1     = 49
 CH_A     = 65
-CH_FULL  = 35                 ; #: a block of air
-CH_EMPTY = 45                 ; -: none
+CH_HELD  = 1                  ; the status line's icons (tools/gfx.py's ICONS)
+CH_HOME  = 2
+CH_DECOY = 3
+CH_SECTOR = 4
+CH_AIR   = 5
+CH_FULL  = 6                  ; a block of air
+CH_EMPTY = 7                  ; none
 
 ; the music (sound.asm, in bank 7): the game's calls switch bank 7 in and
 ; back (the NMI's snd_tick does too: sonar.bas's userinterrupt)
@@ -180,10 +185,11 @@ son_init
     sta s_held
     sta s_back
     sta s_event
-    sta s_got
-    sta s_got+1
-    sta s_got+2
-    sta s_got+3
+    ldx #7
+si_got
+    sta s_got,x
+    dex
+    bpl si_got
     sta s_face
     sta s_vxl
     sta s_vxh

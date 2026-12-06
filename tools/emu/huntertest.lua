@@ -20,7 +20,7 @@
 -- h_blipt $27F1, h_scr $27F3; d_left $7050, d_on $7051 [3]; gover (BASIC's k)
 -- $F0; the music player's mus_on $7100, mus_mask $7102, mus_cur $7183.
 -- the cave: seed SEED (default 0427; tools/seedworld.py draws it for WORLD),
--- set on the title before fire (g_seed $6D52, t_rand $6D68 0)
+-- set on the title before fire (g_seed $6CCB, t_rand $6CE4 0)
 local SEED = os.getenv("SEED") or "0427"
 do
   local sf = 0
@@ -28,8 +28,8 @@ do
     sf = sf + 1
     if sf == 150 then
       local mm = manager:machine().devices[":maincpu"].spaces["program"]
-      for i = 0, 3 do mm:write_u8(0x6D52 + i, tonumber(SEED:sub(i + 1, i + 1))) end
-      mm:write_u8(0x6D68, 0)
+      for i = 0, 3 do mm:write_u8(0x6CCB + i, tonumber(SEED:sub(i + 1, i + 1))) end
+      mm:write_u8(0x6CE4, 0)
     end
   end)
 end
@@ -214,7 +214,15 @@ emu.register_frame_done(function()
     if dt >= 4 and dt < 60 then put_hunter(mm, sx + 3, sy); mm:write_u8(0x27E7, 255) end
     if dt == 40 then check("it's seen up close (no ping, no engine)", mm:read_u8(0x27F1) > 0); snap() end
     if dt == 60 then put_hunter(mm, 0, 0); mm:write_u8(0x27E7, 255) end
-    if dt == 140 then go("sonar") end
+    if dt == 140 then go("farping") end
+  elseif step == "farping" then
+    -- its ping from the far corner: one dot of bearing
+    if dt == 1 then put_hunter(mm, gx, gy); mm:write_u8(0x706F, 70); mm:write_u8(0x7071, 20); mm:write_u8(0x7072, 0) end
+    if dt == 40 then
+      check(string.format("its ping from far off: one dot of bearing (%d)", mm:read_u8(0x70E8)), mm:read_u8(0x7085) > 0 and mm:read_u8(0x70E8) == 1)
+      put_hunter(mm, 0, 0); mm:write_u8(0x27E7, 255); mm:write_u8(0x7085, 0)
+    end
+    if dt == 60 then go("sonar") end
   elseif step == "sonar" then
     -- the sub silent at the start; the hunter in the next screen, about to
     -- ping (the silence and its timer set, not waited for)
@@ -224,9 +232,10 @@ emu.register_frame_done(function()
       check("the sub silent, the hunter pings", mm:read_u8(0x7073) == np + 1)
       -- its bearing: two dots by the sub, on its side (east of the sub, or
       -- west)
-      local bt, bx, sbx = mm:read_u8(0x7085), mm:read_u8(0x7088), mm:read_u8(0x27C4)
+      local bt, bx, sbx = mm:read_u8(0x7085), mm:read_u8(0x70E0), mm:read_u8(0x27C4)
       local side = (acol > sx // SW) and bx > sbx + 4 or (acol < sx // SW) and bx < sbx - 4
       check("its ping from the next screen shows its bearing (dots on its side)", bt > 0 and side)
+      check(string.format("from the next screen, 3 or 4 dots (%d)", mm:read_u8(0x70E8)), mm:read_u8(0x70E8) >= 3)
       snap()
       local tx = mm:read_u8(0x27EB)
       check("its screen empty, it moves on (a target in another screen)", mm:read_u8(0x27ED) == 0 and tx // SW ~= ax // SW)

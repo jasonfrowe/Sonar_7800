@@ -75,10 +75,10 @@ best_text .byte "BEST DIVE:    OF    "
 ;   t_cavetext  the line, no blink; t_cavedig the digits always (the ending)
 ;   (t_roll, t_go: gen.asm, bank 8)
 
-t_rand   = $6D68   ; 1: a random cave each dive
-t_cur    = $6D69   ; the digit the stick changes (0-3)
-t_held   = $6D6A   ; 1 while the stick's held
-t_edit   = $6D6B   ; frames the digit blinks
+t_rand   = $6CE4   ; 1: a random cave each dive
+t_cur    = $6CE5   ; the digit the stick changes (0-3)
+t_held   = $6CE6   ; 1 while the stick's held
+t_edit   = $6CE7   ; frames the digit blinks
 T_STICK  = $0280   ; (the RIOT's SWCHA: player 1's stick, the high 4 bits:
                    ; right, left, down, up; 0 pushed)
 

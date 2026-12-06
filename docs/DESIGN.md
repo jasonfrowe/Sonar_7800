@@ -28,7 +28,8 @@ black. The sound does most of the work, which plays to POKEY.
 | **The hunter, seen** | A red sub, facing the way it swims: a ping's ring always shows it (in the sub's screen), and within a few cells it's always seen, the blip following it. |
 | **Air** | 10 minutes of it, refilled at the surface or in an air pocket (air trapped under the rock, deep in the caves: a ping's ring reveals them, like the prizes); out of air, the dive's over. An 8-block gauge on the status line, and a pip when it's low. Not pinging keeps you safe from the hunter, so the challenge is finding air. |
 | **Countermeasures** | Decoys (button 2): three for the whole dive. Each pings for about 10 seconds where it was dropped (in its screen, whether the sub's there or not), lighting the walls round it and drawing the hunter. A hunter that reaches one is destroyed, and comes back far away (the screen farthest from the sub). More to come. |
-| **Where it is** | The hunter's ping from another screen shows its bearing: two red dots by the sub, pointing the way (the trig block's ANG, then a turn of (R, 0)), for a second and a half. |
+| **Where it is** | The hunter's ping from another screen shows its bearing: red dots by the sub, pointing the way (the trig block's ANG, then a turn of (R, 0)), for a second and a half; the nearer it is, the more dots (LEN: 4 within 40 cells, 3 within 80, 2 within 120, else 1). |
+| **Where you are** | The status line's sector: the screen's column a letter (A west to J east), its row a digit (0 at the surface to 9 deepest). |
 | **Endings** | Caught, or out of air: the dive is over (the reason, the prizes brought home). All the prizes home: the theme, and the caves are quiet again. Fire: the title. |
 | **The world** | Interconnected caves, flip-screen, 10 x 10 screens: a new cave each dive, built from a library of rooms by a seed, or one of 10,000 chosen by its number on the title (to play again, or share). |
 | **Cartridge** | 128K SuperGame with 16K of RAM at $4000 (the AstroCart does SuperGame with RAM up to 512K) and two POKEYs ($0450, $0440; the music plays on one too): the RAM is the sound field; banks 1-6 the room library ($8000, switched); bank 7 the music and its player; bank 8 the code and the graphics ($C000, fixed). |
@@ -38,7 +39,7 @@ black. The sound does most of the work, which plays to POKEY.
 
 ## How it draws
 
-**The world is a grid of screens** (10 x 10, 100 screens, 20 prizes),
+**The world is a grid of screens** (10 x 10, 100 screens, 40 prizes),
 each screen two rooms side by side: a seed builds it at the start of a dive
 (below, *The cave a seed makes*). A world column is 16-bit (400 of them:
 h_wx with h_wxh, h_t0 with h_t0h, the decoys' and the window's too), a row
@@ -64,16 +65,21 @@ $FF first, so what was there doesn't matter), 32 bytes thrown away, then:
 - **the maze:** a random walk over the 20 x 10 grid; each room it comes to
   first, the way it came opened (Aldous-Broder: every maze as likely;
   about 3,600 steps);
-- **loops:** in each room, a 40 in 256 chance of a second way through
-  (south or east), so there's a way round;
+- **loops:** in each room, a 64 in 256 chance of a way east, and as much
+  of one south, besides the maze's;
+- **dead ends:** most (230 in 256) get a second way out (the first way
+  round from a random one that's open and new): 2 dead-end rooms in 200,
+  where a maze has 47, and the way from the entrance about 11 rooms on
+  average, not 16;
 - **the rooms:** the entrance in a random top-row room; elsewhere a random
   room of the 13 with that room's openings (`g_map`, a byte a room);
 - **the air pockets:** one in each block of 4 x 2 rooms (2 x 2 screens: 25),
   in a random room of the block, at its pocket's place;
-- **the prizes:** in 20 of the 24 other blocks (not the entrance's: each
-  block as likely), in a random room of the block, at its prize's place.
-So the prizes spread over the whole world (about 1 in 5 dives has a prize
-in any given screen). The generator's state from before the seed goes back
+- **the prizes:** one in each of the 24 other blocks (not the entrance's),
+  in a random room of the block, at its prize's place; and a second, in
+  another of its rooms, in 16 of them (each block as likely): 40.
+So the prizes spread over the whole world (about 2 dives in 5 have a prize
+in any given screen; s_got, a bit a prize, holds up to 64). The generator's state from before the seed goes back
 after: the hunter's start, and the rest, stay random whatever the cave.
 It takes about half a second, while the screen's dark. `tools/seedworld.py
 --check 300` checks 300 seeds: every room's outline as the whole world's,
@@ -86,7 +92,9 @@ are lit. Entering a screen copies its 920 bytes from its bank (`son_load`),
 dark: its two rooms from their banks, then the prizes not yet collected
 and the air pockets laid over. The map holds everything
 the game tests (rock, prizes, the surface), so the world's ROM is only read
-on the way in. Row 23 is the status line: held, returned, the cave.
+on the way in. Row 23 is the status line, an icon each (the font's glyphs
+1-7, drawn by `tools/gfx.py`): the prizes held, those home of all, the
+decoys, the sector (A0 to J9), and the air's 8 blocks.
 
 **Wall tiles follow the rock.** Each rock cell next to water gets an
 outline on its sides that face water, with rounded corners where two such
@@ -162,8 +170,8 @@ ways.
 
 **How it hunts.** A wave reaching it (a ping, a decoy, the engine) and a
 coin toss (the math unit's RND): the chase, fast down the wave to the
-sound, clicking (sonar.bas: faster as it nears) with the hunt's music; or
-the ambush, creeping down the wave, silent (the dive's music plays on),
+sound (6 frames a cell: a little faster than the sub, so a ping costs you), clicking (sonar.bas: faster as it nears) with the hunt's music; or
+the ambush, creeping down the wave (9 frames a cell), silent (the dive's music plays on),
 stopping 6 cells short to wait about 20 seconds. The engine (the stick
 held) lights the walls round the sub (the 3 x 3 cells to level 2, the 5 x 5
 to 1) and shows the hunter within a few cells; a hunter within 7 cells (as
@@ -342,17 +350,18 @@ screens' worth more) it becomes a window round the sub.
 | `$2200-$2597` | the screen's tile map (40 x 23), read by MARIA |
 | `$2598-$25BF` | the status line (40 character codes), read by MARIA |
 | `$25C0-$27BF` | the ping's 64 rays: x, y, dx, dy (8.8 each) |
-| `$27C0-$27E2` | the sub, the ping, the fade, the screen, the prizes (a bit each, up to 32), a test's warp |
+| `$27C0-$27E2` | the sub, the ping, the fade, the screen, a test's warp |
 | `$27E3-$27FF` | the hunter |
 | zero page `w`-`z` | the assembly's pointers (BASIC must not use them) |
 | **the cart's RAM** | |
 | `$4000-$6B1F` | the sound field (a byte a cell of its window: 160 x 69) |
-| `$6C00-$6D6B` | the cave: its rooms (a byte each), the prizes', the air pockets', the start, the seed, the generator's and the title's cave line's state |
+| `$6C00-$6E18` | the cave: its rooms (a byte each), the start, the seed, the generator's and the title's cave line's state, the prizes collected (a bit each, `$6CE8`), the prizes' places (`$6D00`), the air pockets' (`$6DC0`) |
 | `$7300-$7AFF` | the wave's queue (1024 cells, a ring) |
 | `$7000-$701B` | the wave's state, the hunter's, the music's bank switch, son_solid's |
 | `$7019-$702B` | the hunter's ambush and engine, decoys, a ping's origin |
 | `$7030-$7043` | the prizes in the sub's screen (gems: places, timers, ids, ring steps) |
 | `$7050-$706E` | the decoys (three), the hunter's facing and ping step |
+| `$70E0-$70E8` | the bearing's dots (up to 4) and how many |
 | `$706F-$7081` | the time since the sub's ping, the hunter's sonar, roaming, goal and tracking, the wave's kind, reach and age, the air |
 | `$7200-` | the hunter's visit stamps (a byte a screen) |
 | `$7100-$7183` | the music player |

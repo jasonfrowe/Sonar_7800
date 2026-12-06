@@ -22,6 +22,9 @@ nothing installed.
   gem.png     a prize, as a ping finds it (8x8, its own colour)
   decoy.png   a decoy (8x8)
   pip.png     a dot of the hunter's bearing (8x8)
+  menufont.png the font (ASCII, a glyph each): its glyphs 1-7 drawn here,
+              the status line's icons (ICONS: held, home, decoys, the
+              sector, air, and the air gauge's full and empty blocks)
   logoNN.png  the title's logo, SONAR, 256 x 40 (scanlines through it, like
               a sonar scope), cut into 40 pieces of 32 x 8 (8 across, 5
               down: NN = row * 8 + column)
@@ -247,6 +250,107 @@ def logo():
     return img
 
 
+# the status line's icons: the font's glyphs 1-7 (sonar.asm's CH_ names)
+ICONS = [
+    [   # 1 held: a prize
+        "...##...",
+        "..####..",
+        ".##.###.",
+        "########",
+        ".######.",
+        "..####..",
+        "...##...",
+        "........",
+    ],
+    [   # 2 home: up to the surface
+        "...#....",
+        "..###...",
+        ".#####..",
+        "...#....",
+        "...#....",
+        "........",
+        ".#...#..",
+        "#.#.#.#.",
+    ],
+    [   # 3 decoys
+        "........",
+        "..####..",
+        ".#....#.",
+        ".#.##.#.",
+        ".#.##.#.",
+        ".#....#.",
+        "..####..",
+        "........",
+    ],
+    [   # 4 the sector: a compass rose
+        "...#....",
+        "...#....",
+        "..###...",
+        "###.###.",
+        "..###...",
+        "...#....",
+        "...#....",
+        "........",
+    ],
+    [   # 5 air: bubbles
+        "......#.",
+        ".....#.#",
+        "......#.",
+        "..##....",
+        ".#..#...",
+        ".#..#...",
+        "..##....",
+        "........",
+    ],
+    [   # 6 the air gauge: a full block
+        "........",
+        "######..",
+        "######..",
+        "######..",
+        "######..",
+        "######..",
+        "######..",
+        "........",
+    ],
+    [   # 7 and an empty one
+        "........",
+        "######..",
+        "#....#..",
+        "#....#..",
+        "#....#..",
+        "#....#..",
+        "######..",
+        "........",
+    ],
+]
+
+
+def font():
+    """the font (menufont.png, a 1-bit PNG, ink 1): ICONS into glyphs 1-7"""
+    d = (GFX / "menufont.png").read_bytes()
+    i, idat = 8, b""
+    while i < len(d):
+        n = struct.unpack(">I", d[i:i + 4])[0]
+        t, c = d[i + 4:i + 8], d[i + 8:i + 8 + n]
+        if t == b"IHDR":
+            w, h, depth, ctype = struct.unpack(">IIBB", c[:10])
+            assert depth == 1 and ctype == 3
+        elif t == b"IDAT":
+            idat += c
+        i += 12 + n
+    raw, stride = zlib.decompress(idat), (w + 7) // 8
+    rows = []
+    for y in range(h):
+        line = raw[y * (stride + 1):(y + 1) * (stride + 1)]
+        assert line[0] == 0, "menufont.png: a filtered row"
+        rows.append([(line[1 + x // 8] >> (7 - x % 8)) & 1 for x in range(w)])
+    for k, art in enumerate(ICONS, 1):
+        for y in range(8):
+            for x in range(8):
+                rows[y][k * 8 + x] = 1 if art[y][x] == "#" else 0
+    png(GFX / "menufont.png", rows)
+
+
 def main():
     GFX.mkdir(parents=True, exist_ok=True)
     gl = [glyph(s, lv) for s in range(NSHAPES) for lv in range(4)]
@@ -264,7 +368,8 @@ def main():
     hunter = [[1 if c == "#" else 0 for c in r] for r in HUNTER]
     png(GFX / "hunter_r.png", hunter)
     png(GFX / "hunter_l.png", [list(reversed(r)) for r in hunter])
-    print(f"gfx: {len(gl)} tiles, the sub, the hunter, a gem, a decoy")
+    font()
+    print(f"gfx: {len(gl)} tiles, the sub, the hunter, a gem, a decoy, the font's icons")
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@
 -- RAM: the map $2200 (40 x 23), sub $27C4/$27C6, s_scr $27D8, s_held $27DB,
 -- s_back $27DC, s_warp $27E2.
 -- the cave: seed SEED (default 0427; tools/seedworld.py draws it for WORLD),
--- set on the title before fire (g_seed $6D52, t_rand $6D68 0)
+-- set on the title before fire (g_seed $6CCB, t_rand $6CE4 0)
 local SEED = os.getenv("SEED") or "0427"
 do
   local sf = 0
@@ -21,8 +21,8 @@ do
     sf = sf + 1
     if sf == 150 then
       local mm = manager:machine().devices[":maincpu"].spaces["program"]
-      for i = 0, 3 do mm:write_u8(0x6D52 + i, tonumber(SEED:sub(i + 1, i + 1))) end
-      mm:write_u8(0x6D68, 0)
+      for i = 0, 3 do mm:write_u8(0x6CCB + i, tonumber(SEED:sub(i + 1, i + 1))) end
+      mm:write_u8(0x6CE4, 0)
     end
   end)
 end
@@ -288,7 +288,7 @@ emu.register_frame_done(function()
       for a = 0x27C7, 0x27CA do mm:write_u8(a, 0) end
     end
     if dt == 6 then mm:write_u8(0x707E, 40); mm:write_u8(0x27DD, 4) end
-    if dt == 9 then g0 = mm:read_u8(0x2598 + 39) end
+    if dt == 9 then g0 = mm:read_u8(0x2598 + 37) end
     if dt == 12 then
       local c = mm:read_u8(0x2200 + (ay % SH) * 40 + ax % SW)
       check(string.format("an air pocket shows while the sub's in it (tile %d)", c), c >= 94)
@@ -301,7 +301,7 @@ emu.register_frame_done(function()
     end
     if dt == 400 then
       check("full, the bubbles stop", mm:read_u8(0x707E) == 250 and mm:read_u8(0x70CB) == 0)
-      local g1, gf = mm:read_u8(0x2598 + 39), mm:read_u8(0x2598 + 32)
+      local g1, gf = mm:read_u8(0x2598 + 37), mm:read_u8(0x2598 + 30)
       check(string.format("the air gauge shows it (last block %d to %d, first %d)", g0, g1, gf),
         g0 ~= gf and g1 == gf)
       go("air2")
