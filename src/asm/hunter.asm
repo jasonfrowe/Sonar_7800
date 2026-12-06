@@ -1135,7 +1135,13 @@ hn_found
     sta h_lost
     sta h_fix
     sta h_wait
-    jmp hn_fix
+    ; (its first fix: where its ping found the sub, however far)
+    lda #TRACK_FIX
+    sta h_fix
+    jsr hun_len
+    lda w_id
+    sta h_heard
+    jmp wave_start
 
 ; tracking: a fix every TRACK_FIX frames while the engine runs; off too
 ; long and the trail's lost

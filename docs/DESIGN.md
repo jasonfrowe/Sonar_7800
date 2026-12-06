@@ -158,12 +158,14 @@ tracking the engine, 4 listening.
   ambush). The trail's lost when the engine's off 2 seconds, when the sub
   gets past 24 cells (TRACK_RANGE: out of earshot), or when its fixes stop
   reaching it (TRACK_DEAF: far by water, round the rock). So you can
-  outrun it, engine and all: it's slower than you.
+  outrun it, engine and all: it's slower than you. (Its first fix, where
+  its ping found the sub, holds however far: the range is the engine's.)
 - **Listening.** Still for 3 seconds, then it pings: the sub there, it
   tracks it again; not, it roams on.
 
 `tools/test_sweep.sh`: a dive with no input, and the hunter roams, pinging,
-and finds the sub within two minutes (115 seconds, 10 screens here).
+and finds the sub before its air would run out (115 seconds, 10 screens
+here).
 
 **Air.** AIR_MAX (250) units, one every 36 frames: 2.5 minutes. The surface
 fills it; out of air (s_event 13) the dive is over. The status line shows 8

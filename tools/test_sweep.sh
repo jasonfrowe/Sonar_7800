@@ -1,11 +1,12 @@
 #!/bin/sh
 # The hunter searches: the sub silent, it pings screen by screen until it
 # finds the sub (tools/emu/sweeptest.lua). Wants 3 pings or more, 3
-# screens searched or more, and the sub found within two minutes.
+# screens searched or more, and the sub found before its air would run out
+# (150 seconds).
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 A7800=${A7800:-$HOME/Software/a7800/mame64}
 cd "$(dirname "$A7800")"
-LOG=$("$A7800" a7800 -cart "$ROOT/build/sonar.a78" -video none -sound none -nothrottle -seconds_to_run 200 \
+LOG=$("$A7800" a7800 -cart "$ROOT/build/sonar.a78" -video none -sound none -nothrottle -seconds_to_run 240 \
   -autoboot_script "$ROOT/tools/emu/sweeptest.lua" -skip_gameinfo -nomouse 2>&1 | grep -E "^ping|^result")
 echo "$LOG" | grep -v "^result"
 set -- $(echo "$LOG" | sed -n 's/^result //p')
