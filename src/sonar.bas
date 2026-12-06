@@ -538,14 +538,16 @@ hping
 
  rem ** the music, every 16 frames: the dive, its voices opening and its
  rem ** key falling with the depth (the screen's row: divemask, divekey);
- rem ** once the hunter's after the sub (the chase, tracking), the hunt, its
- rem ** voices opening as the hunter closes in (the straight line between
- rem ** them, in cells: huntmask). The hunt lingers 8 seconds after the
+ rem ** once the hunter's near and after the sub (the chase; making for
+ rem ** where the sub was, within 60 cells), the hunt, its voices
+ rem ** opening as the hunter closes in (the straight line between them, in
+ rem ** cells: huntmask). The hunt lingers 8 seconds after the
  rem ** hunter stops (linger: 30 x 16 frames), so it doesn't flicker. The
  rem ** voices and the key change at the next bar line (asm/sound.asm).
  rem ** Voices: 1 lead, 2 bass, 4 harmony, 8 pad, 16 drums, 32 hats.
 music
- if hstate = 1 || hstate = 3 then linger = 30 : goto musichunt
+ if hstate = 1 then linger = 30 : goto musichunt
+ if hstate = 3 && hlen < 60 then linger = 30 : goto musichunt
  if linger then linger = linger - 1 : goto musichunt
  tmp = ssy
  if tmp > 2 then tmp = 2
@@ -647,7 +649,9 @@ sounds3
  rem ** the chase: the hunter's clicks, faster as it nears (TIA 1, over
  rem ** the echo)
  if gover then goto sounds5
- if hstate <> 1 && hstate <> 3 then goto sounds4
+ if hstate = 1 then goto clicks
+ if hstate <> 3 || hlen >= 60 then goto sounds4
+clicks
  if click then click = click - 1
  if click > 1 then goto sounds4
  AUDC1 = 8 : AUDF1 = 1 : AUDV1 = 10

@@ -2,7 +2,8 @@
 -- room to room, straight for the sub when it sees it.
 --   It starts far off (5 screens or more), at a room's hub, and patrols.
 --   The sub's ping pulls it a screen nearer, to a room's hub there, and it
---   hunts the sub's room; next door, it isn't pulled into the sub's screen.
+--   hunts the sub's room (far off, the dive's music still); next door, it
+--   isn't pulled into the sub's screen.
 --   A decoy pings: the hunter goes for it, and is destroyed
 --   (back far away).
 --   Its own sonar, the sub quiet: from the next screen its bearing (3 or 4
@@ -172,6 +173,9 @@ emu.register_frame_done(function()
       check(string.format("the ping pulls it a screen nearer (%d to %d)", apart(st.s0, sscr), apart(s1, sscr)), apart(s1, sscr) == apart(st.s0, sscr) - 1)
       check("to a room's hub there", r // 2 == s1 and hub[r][1] == hunter_x(mm) and hub[r][2] == mm:read_u8(0x27E4))
       check("it hunts the sub's room", mm:read_u8(0x27ED) == 3 and mm:read_u8(0x4315) == sroom)
+    end
+    if dt == 300 then
+      check(string.format("still far off (%d cells), the dive's music, not the hunt's", mm:read_u8(0x7019)), mm:read_u8(0x27ED) == 3 and mm:read_u8(0x7019) >= 60 and song(mm) == 1)
       go("pingnext")
     end
   elseif step == "pingnext" then

@@ -167,8 +167,9 @@ back at its room's hub).
 - **Patrolling** (state 0, 10 frames a cell): a random room, or 1 time in
   16 (DRIFT_P) the sub's; silent, the sub can hide a while (in the tests,
   caught from 40 seconds to past the 10 minutes of air), not for ever.
-- **Making for where the sub was** (state 3, 8 frames a cell, the hunt's
-  music).
+- **Making for where the sub was** (state 3, 8 frames a cell; the hunt's
+  music and its clicks only once it's within 60 cells of the sub, so the
+  music means it's near, not just that it heard).
 - **After a decoy** (state 2, 8 frames a cell): a decoy's ping is a ping
   like the sub's, from anywhere: it pulls the hunter a screen nearer, and
   the hunter goes for it whatever it was doing, the chase too, the sub in
