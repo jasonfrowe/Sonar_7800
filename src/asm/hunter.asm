@@ -11,20 +11,23 @@
 ;
 ; It sees the sub when that same walk from it gets to the sub (within
 ; VIS_MAX cells): then it comes straight for it (the chase, state 1),
-; remembering each step (n_bc); out of sight, it goes back the way it came
-; to its path, and hunts the sub's room. So what it sees, it can reach,
-; and it's never off its paths for long.
+; remembering each step (n_bc), slower than the sub flat out, so the sub
+; can get away. So what it sees, it can reach, and it's never off its paths
+; for long.
 ;
-; Where it makes for (n_troom):
-;   0 patrolling: a random room, or now and then (DRIFT_P) the sub's: so
-;     silence slows it, but it comes;
-;   3 hunting: the sub's room, when it hears the sub's ping (pulled a
-;     screen nearer first: hun_closer), its engine near, or its own ping
-;     finds the sub in its screen; in the room it tours its paths, out to
-;     each opening's mouth and back and to each lookout (from them it sees
-;     all the room), then patrols again;
-;   2 a decoy it heard (within HEAR_ROOMS rooms): straight for it when it
-;     sees it (a hunter that reaches one is destroyed: decoy.asm).
+; Like a ghost, it has a place it makes for (n_tx...): where it last knew
+; the sub was. Out of sight in the chase, that's where it last saw it; the
+; sub's ping tells it anew (and pulls it a screen nearer first:
+; hun_closer), as do the engine heard near, or its own ping finding the sub
+; in its screen. It goes room to room to the place's room, tours its paths
+; there (out to each opening's mouth and back and to each lookout: from them
+; it sees all the room) until it sees the place, and goes straight to it;
+; nothing there, it patrols.
+;   0 patrolling: a random room, or now and then (DRIFT_P) the sub's;
+;   3 making for where the sub was;
+;   2 a decoy: its ping is a ping like the sub's, from anywhere, and it goes
+;     for it whatever it was doing, the sub seen or not (a hunter that
+;     reaches one is destroyed: decoy.asm).
 ; Its own sonar: while the sub's quiet it pings as it comes into a screen,
 ; and every HPING_T frames: in the sub's screen its rays light the walls
 ; round it and it shows; from elsewhere the sub sees its bearing (more dots
@@ -39,8 +42,8 @@
 ;   son_hunt    a frame: swim, the engine, its sonar, the news (s_event 5
 ;               caught, 6 it came into the sub's screen, 10 the engine
 ;               heard, 12 it pinged)
-;   hun_hearsub the sub's ping: pulled a screen nearer, it hunts the room
-;   hun_hear    a decoy's ping at (h_t0, h_t1)
+;   hun_hearsub the sub's ping: the place it makes for, pulled a screen nearer
+;   hun_hear    a decoy's ping at (h_t0, h_t1): likewise, the decoy
 ;   hun_respawn destroyed: back far away (s_event 14)
 ;   hun_len     the sub's world cell (h_t0, h_t1) and the straight line from
 ;               the hunter to it (h_len)
@@ -96,7 +99,8 @@ n_wy     = $70F0
 n_w1     = $70F1
 n_w2     = $70F2
 n_vis    = $70F3
-n_sr     = $70F4   ; (a room: the sub's, a decoy's)
+n_sr     = $70F4   ; (a room: the sub's, the place it's making for)
+n_tscr   = $70F5   ; the place's screen
 h_onscr  = $27FB   ; 1 while it's in the sub's screen
 h_dcx    = $27FC   ; the cell it's drawn in (for the rays)
 h_dcy    = $27FD
@@ -105,15 +109,12 @@ QUIET_T  = 40      ; steps of 8 frames (5 seconds) without a ping from the
                    ; sub, and the hunter pings as it comes into a screen
 HPING_T  = 300     ; frames between its pings at most, the sub quiet
 BEAR_T   = 90      ; frames the bearing shows
-N_PATROL = 9       ; frames a cell: patrolling, going back to its path
-N_HUNT   = 7       ; hunting, after a decoy
-N_CHASE  = 8       ; the chase (and half as fast again in the sub's screen:
-                   ; a little faster than the sub)
-ONSCR_MASK = 1     ; in the sub's screen, every other frame counts twice:
-                   ; half as fast again (0: twice as fast, 3: a quarter)
+N_PATROL = 10      ; frames a cell: patrolling
+N_HUNT   = 8       ; making for a place (where the sub was, a decoy)
+N_CHASE  = 9       ; the chase: the sub flat out is about 6.4 frames a cell,
+                   ; so it can get away
 VIS_MAX  = 40      ; cells: how far it sees (its walk to the sub)
-HEAR_ROOMS = 6     ; rooms (by the openings): how far it hears a decoy
-DRIFT_P  = 64      ; (of 256) patrolling, its next room the sub's
+DRIFT_P  = 16      ; (of 256) patrolling, its next room the sub's
 ENGINE_HEAR = 7    ; cells: how near the engine is heard
 ENGINE_T = 8       ; frames between the engine's glows
 BLIP_T   = 60      ; frames a blip shows
@@ -207,14 +208,6 @@ son_hunt
     dec h_blipt
 sh_noblip
     inc h_prog
-    ; in the sub's screen, quicker: a frame in ONSCR_MASK+1 counts twice
-    lda h_onscr
-    beq sh_slow
-    lda s_ftick
-    and #ONSCR_MASK
-    bne sh_slow
-    inc h_prog
-sh_slow
     lda h_prog
     cmp h_n
     bcc hu_pos
@@ -398,7 +391,12 @@ hu_off
 
 ; which way next (h_dir), at a cell
 hu_choose
-    ; the sub, near enough and seen: straight for it
+    ; after a decoy, nothing else turns it
+    lda h_state
+    cmp #2
+    beq hc_place
+    ; the sub, near enough and seen: straight for it, and where it's seen is
+    ; where it was last
     jsr hun_len
     lda h_len
     cmp #VIS_MAX+1
@@ -411,35 +409,42 @@ hu_choose
     sta gt_y
     jsr hu_sees
     bcc hc_nsub
-    lda h_state
-    cmp #1
-    beq hc_chase
+    lda gt_x
+    sta n_tx
+    lda gt_xh
+    sta n_txh
+    lda gt_y
+    sta n_ty
     lda #1
     sta h_state
     lda #N_CHASE
     sta h_n
-hc_chase
     jmp hc_direct
 hc_nsub
-    ; (just out of sight: it hunts the sub's room)
+    ; (just out of sight: to where it saw the sub last)
     lda h_state
     cmp #1
-    bne hc_ndecoy
-    jsr hu_hunt
-hc_ndecoy
-    ; a decoy it's after, seen: straight for it
+    bne hc_place
+    lda #3
+    jsr hu_go
+hc_place
+    ; making for a place (where the sub was, a decoy): straight there when
+    ; it sees it; there and nothing (a decoy would have had it), it patrols
     lda h_state
     cmp #2
-    bne hc_back
-    lda n_tx
-    sta gt_x
-    lda n_txh
-    sta gt_xh
-    lda n_ty
-    sta gt_y
+    bcc hc_back
+    jsr hu_tgt
     jsr hu_sees
     bcc hc_back
-    jmp hc_direct
+    lda n_fdir
+    cmp #$FF
+    bne hc_direct
+    lda #0
+    sta h_state
+    lda #N_PATROL
+    sta h_n
+    lda #$FF
+    sta n_troom
 hc_back
     ; off its path: back the way it came
     lda n_bcn
@@ -653,16 +658,50 @@ hk_rand
     sta n_troom
     rts
 
-; it hunts the sub's room (state 3)
-hu_hunt
-    lda #3
+; it makes for the place (n_tx...) as state A (3 where the sub was, 2 a
+; decoy): its room (n_sr, n_troom) and screen (n_tscr); in the room it tours
+; its paths until it sees the place
+hu_go
     sta h_state
     lda #N_HUNT
     sta h_n
-    jsr hu_subroom
+    lda n_tx
+    sta h_t0
+    lda n_txh
+    sta h_t0h
+    lda n_ty
+    sta h_t1
+    jsr w_scr
+    sta n_tscr
+    asl
+    cpy #ROOM_W
+    bcc hg_l
+    ora #1
+hg_l
+    sta n_sr
     sta n_troom
     lda #0
     sta n_look
+    rts
+
+; the place it makes for: (h_t0, h_t1)
+hu_mark
+    lda h_t0
+    sta n_tx
+    lda h_t0h
+    sta n_txh
+    lda h_t1
+    sta n_ty
+    rts
+
+; (gt_x...) the place it makes for
+hu_tgt
+    lda n_tx
+    sta gt_x
+    lda n_txh
+    sta gt_xh
+    lda n_ty
+    sta gt_y
     rts
 
 ; the sub's room (A, n_sr): its screen's left or right
@@ -866,31 +905,41 @@ ho_yes
     sec
     rts
 
-; the sub's ping (not a decoy's): the hunter a screen nearer (hun_closer),
-; and it hunts the sub's room (unless it's on the sub already)
+; the sub's ping (not a decoy's): where the sub is now is the place it
+; makes for, and it's pulled a screen nearer (hun_closer); not while it's on
+; the sub already, or after a decoy
 hun_hearsub
-    jsr hu_subroom
-    cmp n_rdroom       ; (the rooms' distances: already to the sub's?)
-    beq hhs_rd
-    jsr nv_bfs
-hhs_rd
-    jsr hun_closer
     lda h_state
     cmp #1
     beq hhs_out
-    jmp hu_hunt
+    cmp #2
+    beq hhs_out
+    jsr hun_len
+    jsr hu_mark
+    lda #3
+    jsr hu_go
+    jmp hun_closer
 hhs_out
     rts
 
-; the hunter a screen nearer the sub (the longer way, columns or rows), at
-; the hub of the room there nearer the sub's by the way through (h_rd: from
-; the sub's room); not into the sub's screen
+; the hunter a screen nearer the place it makes for (the longer way,
+; columns or rows), at the hub of the room there nearer the place's by the
+; way through (h_rd); not into the place's screen or the sub's, nor from
+; the sub's
 hun_closer
+    lda n_sr
+    cmp n_rdroom       ; (the rooms' distances: already to the place's?)
+    beq hcl_rd
+    jsr nv_bfs
+hcl_rd
     lda h_scr
+    cmp n_tscr
+    beq hc_no
     cmp s_scr
     beq hc_no
     tax
-    lda s_sx
+    ldy n_tscr
+    lda scr_c,y
     sec
     sbc scr_c,x
     sta n_dx           ; columns to go (signed)
@@ -900,7 +949,7 @@ hun_closer
     adc #1
 hc_ca
     sta n_w
-    lda s_sy
+    lda scr_r,y
     sec
     sbc scr_r,x
     sta n_dy           ; rows to go
@@ -933,6 +982,8 @@ hc_left
     dex
     txa
 hc_to
+    cmp n_tscr
+    beq hc_no
     cmp s_scr
     beq hc_no
     ; (its two rooms: the nearer the sub's)
@@ -948,40 +999,13 @@ hc_put
 hc_no
     rts
 
-; a decoy's ping at (h_t0, h_t1): heard within HEAR_ROOMS rooms (by the
-; openings), it goes after the decoy (unless it's on the sub)
+; a decoy's ping at (h_t0, h_t1): a ping like the sub's, from anywhere, and
+; it goes after the decoy whatever else it's doing (even the chase)
 hun_hear
-    lda h_state
-    cmp #1
-    beq hh_out
-    lda h_t0
-    sta n_tx
-    lda h_t0h
-    sta n_txh
-    lda h_t1
-    sta n_ty
-    jsr w_scr
-    asl
-    cpy #ROOM_W
-    bcc hh_l
-    ora #1
-hh_l
-    sta n_sr
-    jsr nv_bfs
-    ldx n_room
-    lda h_rd,x
-    cmp #HEAR_ROOMS+1
-    bcs hh_out
+    jsr hu_mark
     lda #2
-    sta h_state
-    lda #N_HUNT
-    sta h_n
-    lda n_sr
-    sta n_troom
-    lda #0
-    sta n_look
-hh_out
-    rts
+    jsr hu_go
+    jmp hun_closer
 
 ; the sub's world cell (h_t0, h_t1), and h_len: the straight line from the
 ; hunter to it, in cells (the trig block's LEN; 255 for 255 and up)
@@ -1173,19 +1197,18 @@ he_ay
     bcs he_hear
     jsr hun_spot
 he_hear
-    ; heard, near enough? (not already on the sub)
+    ; heard, near enough? (patrolling: where the sub is, it makes for)
     lda h_state
-    cmp #1
-    beq he_out
-    cmp #3
-    beq he_out
+    bne he_out
     jsr hun_len
     lda h_len
     cmp #ENGINE_HEAR
     bcs he_out
     lda #10
     sta s_event
-    jmp hu_hunt
+    jsr hu_mark
+    lda #3
+    jmp hu_go
 he_out
     rts
 
@@ -1293,14 +1316,22 @@ hn_bn
     rts
 hn_there
     ; the sub's screen: its rays light the walls round it, it shows itself,
-    ; and it hunts the sub's room
+    ; and (unless it's after a decoy) where the sub is, it makes for
     lda h_x
     sta s_ox
     lda h_y
     sta s_oy
     jsr son_ping
     jsr hun_spot
-    jmp hu_hunt
+    lda h_state
+    cmp #2
+    beq hn_out
+    jsr hun_len
+    jsr hu_mark
+    lda #3
+    jmp hu_go
+hn_out
+    rts
 
 ; the bearing's dots, round where the sub is now: (R, 0) turned by the
 ; bearing (the trig block), x in 160ths (XR / 2)

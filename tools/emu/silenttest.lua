@@ -1,4 +1,4 @@
--- A silent sub can't hide forever (tools/test_silent.sh): the cave SEED,
+-- A silent sub can hide a while, not for ever (tools/test_silent.sh): the cave SEED,
 -- the sub still and silent at the start (the air kept full), the hunter
 -- from its own start: it must catch the sub within LIMIT seconds. All
 -- through, it's never in rock and never jumps a cell (nobody pings, so

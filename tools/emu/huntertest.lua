@@ -3,14 +3,16 @@
 --   It starts far off (5 screens or more), at a room's hub, and patrols.
 --   The sub's ping pulls it a screen nearer, to a room's hub there, and it
 --   hunts the sub's room; next door, it isn't pulled into the sub's screen.
---   A decoy pings: the hunter a few rooms off goes for it, and is destroyed
+--   A decoy pings: the hunter goes for it, and is destroyed
 --   (back far away).
 --   Its own sonar, the sub quiet: from the next screen its bearing (3 or 4
 --   dots, on its side), from far off one dot. Seen up close, it shows (no
 --   ping, no engine). In the sub's screen its ping finds the sub (it
 --   hunts), it sees it and comes straight for it (the chase, the hunt's
---   music), and the sub's ping ring shows it. Out of sight (the sub sent
---   far off), it goes back the way it came to its path.
+--   music), slower than the sub, and the sub's ping ring shows it. Out of
+--   sight (the sub sent far off), it makes for where it saw the sub last;
+--   there, nothing, it patrols. In the chase, a decoy dropped: its ping
+--   turns the hunter, the sub still in sight, and it's destroyed.
 --   And pinging every 3 seconds from the start, it comes and catches the
 --   sub.
 -- All through: it's never in rock, and it never jumps a cell but when it's
@@ -20,7 +22,8 @@
 -- h_prog $27E6, h_n $27E7, h_state $27ED (0 patrol 1 chase 2 decoy 3 hunt),
 -- h_blipt $27F1, h_scr $27F3, q_t $706F, h_ptimer $7071 [2], h_pings $7073,
 -- b_t $7085, b_xs $70E0, b_n $70E8; the paths' n_room $4310, n_from $4311,
--- n_np $4313, n_troom $4315, n_bcn $4316, n_lost $4317; d_left $7050,
+-- n_np $4313, n_troom $4315, n_bcn $4316, n_lost $4317, the place n_tx $431B
+-- (high $431C), n_ty $431D; d_left $7050,
 -- d_on $7051 [3]; gover (BASIC's k) $F0; the music's mus_on $7100,
 -- mus_mask $7102, mus_cur $7183. WORLD: the cave (tools/seedworld.py), HUBS:
 -- each room's hub and openings.
@@ -239,25 +242,57 @@ emu.register_frame_done(function()
       check(string.format("it sees the sub and comes straight for it (%.1f s)", (dt - 1) / 60), true)
     end
     if st.chase and not st.music and song(mm) == 2 then st.music = true; check("the hunt's music", true) end
+    if st.chase and not st.slow then st.slow = true; check(string.format("the chase slower than the sub flat out (%d frames a cell, the sub's 6.4)", mm:read_u8(0x27E7)), mm:read_u8(0x27E7) >= 8) end
     if st.ringp and f - st.ringp >= 2 and f - st.ringp < 6 then press() end
     if st.ringp and f - st.ringp == 90 then check("the sub's ping ring shows it", mm:read_u8(0x27F1) > 0) end
     if st.ringp and f - st.ringp == 92 then
-      st.bc = mm:read_u8(0x4316)
+      st.lx, st.ly = mm:read_u8(0x431B) + 256 * mm:read_u8(0x431C), mm:read_u8(0x431D)
       warp(mm, gx, gy)
     end
-    if st.ringp and f - st.ringp > 100 and not st.back and mm:read_u8(0x4316) == 0 then
+    if st.ringp and f - st.ringp > 92 and not st.lost and mm:read_u8(0x27ED) ~= 1 then
+      st.lost = true
+      local tx, ty = mm:read_u8(0x431B) + 256 * mm:read_u8(0x431C), mm:read_u8(0x431D)
+      check(string.format("out of sight, it makes for where it saw the sub last (%d, %d)", tx, ty),
+        mm:read_u8(0x27ED) == 3 and tx == st.lx and ty == st.ly and math.abs(tx - sx) + math.abs(ty - sy) <= 2)
+    end
+    if st.lost and not st.back and mm:read_u8(0x27ED) == 0 then
       st.back = true
       if not st.music then check("the hunt's music", false) end
-      check(string.format("out of sight, it goes back the way it came to its path (%d steps, %.1f s)", st.bc, (f - st.ringp - 92) / 60), mm:read_u8(0x27ED) ~= 1)
-      go("catch")
+      local hx, hy = hunter_x(mm), mm:read_u8(0x27E4)
+      check(string.format("there, nothing: it patrols (%.1f s)", (f - st.ringp - 92) / 60), math.abs(hx - st.lx) + math.abs(hy - st.ly) <= 1)
+      go("dchase")
     end
     if dt > 60 * 60 then
       if not st.found then check("in the sub's screen its ping finds the sub: it hunts", false) end
       if not st.chase then check("it sees the sub and comes straight for it", false) end
-      if not st.back then check("out of sight, it goes back the way it came to its path", false) end
-      go("catch")
+      if not st.back then check("there, nothing: it patrols", false) end
+      go("dchase")
     end
     if mm:read_u8(0xF0) ~= 0 then check("(caught too soon, in the chase)", false); go("catch") end
+  elseif step == "dchase" then
+    -- in the chase, a decoy dropped (the sub a few cells off it, still in
+    -- sight): at its ping the hunter goes for it, and is destroyed
+    if dt == 1 then put_room(mm, froom); mm:write_u8(0x27ED, 0); mm:write_u8(0x4315, 0xFF); warp(mm, sx, sy) end
+    if dt == 4 then put_room(mm, oroom); mm:write_u8(0x27ED, 0); mm:write_u8(0x4315, oroom); ping_soon(mm) end
+    if dt > 4 then quiet(mm) end
+    if dt > 4 and not st.dc and mm:read_u8(0x27ED) == 1 then st.dc = f end
+    if st.dc and f - st.dc >= 1 and f - st.dc < 5 then held["P1 Button 2"] = true end
+    -- (held where it is until the decoy pings, the sub a few cells off,
+    -- then the sub sent far off)
+    if st.dc and f - st.dc == 8 then warp(mm, cx, cy) end
+    if st.dc and not st.dgo then mm:write_u8(0x27E6, 0) end
+    if st.dc and not st.dgo and mm:read_u8(0x27ED) == 2 then
+      st.dgo = true; check(string.format("in the chase, the decoy's ping turns it (%.1f s)", (f - st.dc) / 60), true)
+      warp(mm, gx, gy)
+    end
+    if st.dc and (mm:read_u8(0x7051) + mm:read_u8(0x7052) + mm:read_u8(0x7053)) == 0 and mm:read_u8(0x7050) == 1 then
+      if not st.dgo then check("in the chase, the decoy's ping turns it", false) end
+      put_f = f
+      check(string.format("and it's destroyed at the decoy (%.1f s), the sub not caught", (f - st.dc) / 60), mm:read_u8(0xF0) == 0)
+      go("catch")
+    end
+    if mm:read_u8(0xF0) ~= 0 then check("in the chase, the decoy's ping turns it (caught)", false); go("catch") end
+    if dt > 40 * 60 then check("in the chase, the decoy's ping turns it", false); go("catch") end
   elseif step == "catch" then
     -- pinging every 3 seconds from the start: it comes and catches the sub
     if dt == 1 then warp(mm, sx, sy) end
