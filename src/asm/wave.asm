@@ -11,7 +11,7 @@
 ; (hunter.asm) hears a wave that reaches it, and follows the distances
 ; down to where the sound came from: always the shortest way.
 ;
-;   wave_init   at the start of a dive: the field from the world's screens
+;   wave_build  the field (its window round the sub) from the world's screens
 ;               (rock or water), silent (waveinit.asm: bank 8, it reads
 ;               the world's banks)
 ;   wave_start  a sound at the world cell (h_t0, h_t1)
@@ -52,6 +52,11 @@ w_px     = $7014   ; a cell to queue
 w_py     = $7015
 w_kind   = $7075   ; 0 a sound, 1 the hunter's search
 w_max    = $7076   ; how far it spreads (cells)
+w_pend   = $7091   ; 1: a sound came while the field was being built (it
+w_pwx    = $7092   ; starts when it's ready): its world cell, kind and reach
+w_pwy    = $7093
+w_pkind  = $7094
+w_pmax   = $7095
 w_miss   = $708B   ; 1: a search wave ran out without reaching the hunter
                    ; (its target too far round the rock: it picks another)
 w_age    = $7080   ; frames since the wave started (to 255): an old wave's
@@ -88,12 +93,31 @@ wave_search
     lda #SEARCH_MAX
     sta w_max
 ws_go
+    ; (the field being built: the sound kept till it's ready)
+    lda w_state
+    cmp #3
+    bne ws_ok
+    lda h_t0
+    sta w_pwx
+    lda h_t1
+    sta w_pwy
+    lda w_kind
+    sta w_pkind
+    lda w_max
+    sta w_pmax
+    lda #1
+    sta w_pend
+    rts
+ws_ok
+    ; (the source outside the window: no sound)
+    jsr w2f
+    bcc ws_in
+    rts
+ws_in
+    sty w_sx
+    stx w_sy
     lda #0
     sta w_miss
-    lda h_t0
-    sta w_sx
-    lda h_t1
-    sta w_sy
     ; clear the last wave's box first (unless it's being cleared already)
     lda w_state
     cmp #1
@@ -112,6 +136,26 @@ ws_out
     rts
 
 wave_tick
+    lda w_state
+    cmp #3
+    bne wt_go
+    rts
+wt_go
+    ; (the field ready, and a sound kept while it was built: now)
+    lda w_pend
+    beq wt_np
+    lda #0
+    sta w_pend
+    lda w_pwx
+    sta h_t0
+    lda w_pwy
+    sta h_t1
+    lda w_pkind
+    sta w_kind
+    lda w_pmax
+    sta w_max
+    jsr ws_ok
+wt_np
     lda w_age
     cmp #255
     beq wt_aged
@@ -204,19 +248,26 @@ wp_cell
     bne wp_pop
     lda #0
     sta w_state
-    ; (a search that didn't reach the hunter: a miss)
+    ; (a search that didn't reach the hunter: a miss; the hunter outside
+    ; the window, a miss too)
     lda w_kind
     beq wp_done
-    ldx h_wy
+    lda h_wx
+    sta h_t0
+    lda h_wy
+    sta h_t1
+    jsr w2f
+    lda #1
+    bcs wp_miss
     lda fld_lo,x
     sta s_mp
     lda fld_hi,x
     sta s_mp+1
-    ldy h_wx
     lda (s_mp),y
     cmp #128
     lda #0
     rol
+wp_miss
     sta w_miss
 wp_done
     rts
@@ -261,11 +312,15 @@ wp_hok
     ldy w_x
     lda (s_mp),y
     cmp w_max
-    bcs wp_next
+    bcc wp_near
+    jmp wp_next
+wp_near
     adc #1
     sta w_d
-    ; the four cells round it: quiet water gets the next distance, and
-    ; goes in the queue
+    ; the four cells round it (in the window): quiet water gets the next
+    ; distance, and goes in the queue
+    cpy #0
+    beq wp_r
     dey
     lda (s_mp),y
     cmp #W_QUIET
@@ -278,6 +333,8 @@ wp_hok
     jsr wq_push
 wp_r
     ldy w_x
+    cpy #FIELD_W-1
+    beq wp_u
     iny
     lda (s_mp),y
     cmp #W_QUIET
@@ -290,6 +347,8 @@ wp_r
     jsr wq_push
 wp_u
     ldy w_x
+    lda w_y
+    beq wp_dn
     lda (w_pu),y
     cmp #W_QUIET
     bne wp_dn
@@ -302,6 +361,9 @@ wp_u
     jsr wq_push
 wp_dn
     ldy w_x
+    lda w_y
+    cmp #FIELD_H-1
+    beq wp_next
     lda (w_pd),y
     cmp #W_QUIET
     bne wp_next

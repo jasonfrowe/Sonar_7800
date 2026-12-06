@@ -38,7 +38,9 @@ black. The sound does most of the work, which plays to POKEY.
 
 ## How it draws
 
-**The world is a grid of screens** (4 x 3 for now; room for over 100).
+**The world is a grid of screens** (6 x 4 now, 24 screens, 12 prizes; the
+4 x 3 draft is `caves/world_4x3.txt`; up to 6 screens across and 11 down
+while world cells are 8-bit, and 102 screens in banks 1-6).
 `caves/world.txt` draws it all as one text map (`#` rock, `.` water, `~`
 the surface, a space the air above it, `P` a prize, `S` the start), so the
 openings between screens always line up: water at a screen's edge is a way
@@ -91,7 +93,15 @@ the screen's edge: the next cave is a mystery until you go through.
 ## Sound and the hunter
 
 **Sound travels through the water** (`asm/wave.asm`). The sound field is
-the cart's RAM: a byte for every cell of the world (11K for 4 x 3 screens),
+the cart's RAM: a byte a cell of a window of the world, 4 x 3 screens (160
+x 69 cells, 11K) round the sub, the sub's screen with a screen of the world
+on each side where there is one (`asm/waveinit.asm`). Entering a screen may
+move the window: the field is rebuilt from the screens, 6 rows a frame (a
+window in about 48 frames, no slowdown); a sound that comes meanwhile waits
+till it's ready. Outside the window the hunter reads rock and water from
+the world's ROM (`son_romcell`), and no sound goes. The sub's own
+collisions read the screen's map, and the ROM just past its edge. In the
+field,
 rock 254, quiet water 255, and water a wave has reached its distance from
 the sound, by the way through. A ping starts a wave at the sub: first the
 last wave's cells are cleared (only the box it reached, 8 rows a frame),
@@ -170,8 +180,8 @@ tracking the engine, 4 listening.
   tracks it again; not, it roams on.
 
 `tools/test_sweep.sh`: a dive with no input, and the hunter roams, pinging,
-and finds the sub before its air would run out (115 seconds, 10 screens
-here).
+and finds the sub (6 x 4: 150 seconds, 10 screens, 42 pings; against 2.5
+minutes of air, that's the balance to tune).
 
 **Air.** AIR_MAX (250) units, one every 36 frames: 2.5 minutes. The surface
 fills it; out of air (s_event 13) the dive is over. The status line shows 8
@@ -251,7 +261,8 @@ cheap, and it grows with the world: more depth bands, the same song.
    (already publishing).
 
 **Room, later.** Bank 8 holds the code, 7800basic's runtime and the
-graphics, with about 3K left; bank 7 the music, the hunter, the wave's
+graphics, with about 1.1K left (the next thing to move is more code into
+bank 7, or a 256K cart); bank 7 the music, the hunter, the wave's
 spreading and the decoys (they run from there: sonar.asm's `far_` calls),
 10K left. More
 creatures will need room: data can go in banks 1-6 and be copied or
@@ -271,8 +282,8 @@ screens' worth more) it becomes a window round the sub.
 | `$27E3-$27FF` | the hunter |
 | zero page `w`-`z` | the assembly's pointers (BASIC must not use them) |
 | **the cart's RAM** | |
-| `$4000-$6B1F` | the sound field (a byte a world cell: 160 x 69) |
-| `$6C00-$6FFF` | the wave's queue (512 cells, a ring) |
+| `$4000-$6B1F` | the sound field (a byte a cell of its window: 160 x 69) |
+| `$7300-$7AFF` | the wave's queue (1024 cells, a ring) |
 | `$7000-$701B` | the wave's state, the hunter's, the music's bank switch, son_solid's |
 | `$7019-$702B` | the hunter's ambush and engine, decoys, a ping's origin |
 | `$7030-$7043` | the prizes in the sub's screen (gems: places, timers, ids, ring steps) |

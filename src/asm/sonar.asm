@@ -91,6 +91,7 @@ p_id     = $703C   ; [4] ($FF: none)
 p_step   = $7040   ; [4]
 s_air    = $707E   ; the air left (AIR_MAX full; 0: the dive's over)
 s_airc   = $707F   ; frames to the next unit of air used
+s_surf   = $7090   ; 1 while the sub's at the surface (no air used)
 s_mp     = $FC     ; zero page (BASIC's w, x): a map row
 s_cp     = $FE     ; (y, z): the world's ROM
 
@@ -196,7 +197,8 @@ son_init
     sta s_subx
     lda #START_Y
     sta s_suby
-    jsr wave_init
+    lda #$FF           ; (a new window: son_load builds it)
+    sta f_wc
     lda #START_SCR
     jsr son_load
     jmp far_init
@@ -215,6 +217,8 @@ sl_div
 sl_divd
     sta s_sx
     stx s_sy
+    ; the sound field's window, round this screen (moved: rebuilt)
+    jsr wave_window
     ldx s_scr
     lda scr_bank,x
     sta currentbank
@@ -360,10 +364,30 @@ sc_xok
     rts
 
 ; A = 0 if the point (s_cx 160ths, s_cy lines) is water (water, a prize,
-; the surface), 1 if it's rock. The point may be just off the screen: it's
-; tested against the world (the sound field marks every world cell's rock),
-; so past the edge it's the next screen's cell
+; the surface), 1 if it's rock. In the screen, the map says; just off it,
+; the next screen's cell, from the world's ROM (son_romread)
 son_solid
+    lda s_cx
+    cmp #160
+    bcs ss_off
+    lda s_cy
+    cmp #ROWS*8
+    bcs ss_off
+    jsr son_cell
+    beq ss_no
+    lsr
+    lsr
+    cmp #SH_PRIZE
+    beq ss_no
+    cmp #SH_SURF
+    beq ss_no
+ss_yes
+    lda #1
+    rts
+ss_no
+    lda #0
+    rts
+ss_off
     ; its world column: the screen's first, plus its cell (off the left: -1)
     lda s_cx
     lsr
@@ -379,7 +403,7 @@ ss_x1
     adc scr_x40,x
     cmp #WORLD_W
     bcs ss_yes
-    sta ss_wx
+    sta h_t0
     ; its world row (off the top: -1)
     lda s_cy
     lsr
@@ -396,19 +420,11 @@ ss_y1
     adc scr_y23,x
     cmp #WORLD_H
     bcs ss_yes
-    tax
-    lda fld_lo,x
-    sta s_cp
-    lda fld_hi,x
-    sta s_cp+1
-    ldy ss_wx
-    lda (s_cp),y
+    sta h_t1
+    jsr son_romread
     cmp #W_ROCK
     beq ss_yes
     lda #0
-    rts
-ss_yes
-    lda #1
     rts
 
 son_move
@@ -600,6 +616,8 @@ sm_go
 
     ; what the sub's in: a prize (pick it up), the surface (return them)
 sm_cellat
+    lda #0
+    sta s_surf
     lda s_subx
     sta s_cx
     lda s_suby
@@ -611,6 +629,8 @@ sm_cellat
     beq sm_prize
     cmp #SH_SURF
     bne sm_out
+    lda #1
+    sta s_surf
     ; (the surface: air)
     lda s_air
     cmp #AIR_MAX
@@ -889,9 +909,18 @@ sp_out
     rts
 
 son_tick
+    ; (the sound field's window being built: a screen of it)
+    lda w_state
+    cmp #3
+    bne st_built
+    jsr wave_build
+st_built
     lda #0
     sta s_hits
-    ; the air, a unit every AIR_STEP frames (the status line every 16)
+    ; the air, a unit every AIR_STEP frames (the status line every 16);
+    ; none used at the surface
+    lda s_surf
+    bne st_air
     dec s_airc
     bne st_air
     lda #AIR_STEP

@@ -13,8 +13,8 @@ echo. Every ping is a noise, and noises draw them in.
 grows. It runs in [js7800_astrocart](https://github.com/jasonfrowe/js7800_astrocart),
 an Atari 7800 emulator with the AstroCart's math unit.
 
-**Status:** prototype. Dive from the surface into a world of 4 x 3
-interconnected caves, find the 8 prizes and bring them back up before the
+**Status:** prototype. Dive from the surface into a world of 6 x 4
+interconnected caves, find the 12 prizes and bring them back up before the
 air runs out. Button 1 pings: the ring lights the walls and shows the gold
 prizes, but a red sub hunting by sound hears it, and comes (chasing, or
 creeping in to wait in ambush). Not pinging, you'll be found by its own

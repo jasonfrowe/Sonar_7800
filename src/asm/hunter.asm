@@ -204,19 +204,28 @@ hi_v
     jmp hn_move
 
 ; the world cell (h_t0, h_t1): its sound field byte in A (off the world:
-; rock)
+; rock; outside the field's window: rock or quiet water, from the ROM)
 fld_cell
     lda h_t0
     cmp #WORLD_W
     bcs fc_rock
-    ldx h_t1
-    cpx #WORLD_H
+    lda h_t1
+    cmp #WORLD_H
     bcs fc_rock
+    ; (in the window: the field; outside it, or the field being built: the
+    ; world's ROM)
+    lda w_state
+    cmp #3
+    beq fc_rom
+    jsr w2f
+    bcc fc_in
+fc_rom
+    jmp son_romcell
+fc_in
     lda fld_lo,x
     sta s_cp
     lda fld_hi,x
     sta s_cp+1
-    ldy h_t0
     lda (s_cp),y
     rts
 fc_rock

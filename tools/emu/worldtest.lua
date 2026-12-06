@@ -90,6 +90,8 @@ end
 local f, step, t0 = 0, "title", 0
 local ci, cr, phase, pt, px0 = 0, nil, nil, 0, 0
 local deepkey = false
+local nprizes = 0
+for _, r in ipairs(rows) do for _ in r:gmatch("P") do nprizes = nprizes + 1 end end
 -- a screen in the world's deepest row, and open water in it
 local deep, dpx, dpy
 for y = (#rows // SH - 1) * SH + 2, #rows - 3 do
@@ -249,11 +251,12 @@ emu.register_frame_done(function()
     end
     if dt >= 600 and dt < 604 then held["P1 Button 1"] = true end
     if dt == 640 then check("fire: the title", song() == 0) end
-    -- a new dive, every prize home but one, that one aboard, up to the
+    -- a new dive, every prize home but one (nprizes, from the world), that
+    -- one aboard, up to the
     -- surface: the ending (won), and the theme
     if dt >= 700 and dt < 704 then held["P1 Button 1"] = true end
     if dt == 760 then
-      mm:write_u8(0x27DC, 7); mm:write_u8(0x27DB, 1)
+      mm:write_u8(0x27DC, nprizes - 1); mm:write_u8(0x27DB, 1)
       mm:write_u8(0x27C6, fy * 8 + 4)
     end
     if dt == 960 then

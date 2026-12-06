@@ -81,8 +81,9 @@ def main():
         fail(f"{len(prizes)} prizes: 32 at most (the collected flags are 4 bytes)")
     if W > 255 or H > 255:
         fail(f"{W} x {H} cells: world cells are 8-bit for now (6 screens across, 11 down)")
-    if W * H > 12 * 1024:
-        fail(f"{W} x {H} cells: the sound field (a byte a cell, RAM at $4000) holds 12K")
+    # the sound field (the cart's RAM) is a window of the world, up to 4 x 3
+    # screens, round the sub (asm/waveinit.asm moves it)
+    fcols, frows = min(cols, 4), min(nrows, 3)
     # the sound's wave never runs off the world: no water on its border
     for x in range(W):
         for y in (0, H - 1):
@@ -127,6 +128,8 @@ def main():
            f"START_X = {(sx % SW) * 4 + 2}   ; the sub's centre: 160ths", f"START_Y = {(sy % SH) * 8 + 4}   ; lines",
            f"NPRIZES = {len(prizes)}",
            f"WORLD_W = {W}   ; cells", f"WORLD_H = {H}",
+           f"FIELD_COLS = {fcols}   ; the sound field's window, in screens", f"FIELD_ROWS = {frows}",
+           f"FIELD_W = {fcols * SW}   ; and cells", f"FIELD_H = {frows * SH}",
            f"HUNTER_WX = {hunter[0]}   ; the hunter's start (world cell)", f"HUNTER_WY = {hunter[1]}", "",
            "; each screen: its address and the bank it's in (the value for $8000)",
            "scr_lo   .byte " + ",".join(lo), "scr_hi   .byte " + ",".join(hi), "scr_bank .byte " + ",".join(bank), "",
@@ -143,11 +146,11 @@ def main():
             tab.append(f"{name if k == 0 else '':8s} .byte " + ",".join(map(str, vals[k:k + 40])))
     tab.append("row40_lo .byte " + ",".join(f"<{y * SW}" for y in range(SH)))
     tab.append("row40_hi .byte " + ",".join(f">{y * SW}" for y in range(SH)))
-    tab.append("; the sound field's rows (FIELD: asm/wave.asm), a few to a line (dasm's")
+    tab.append("; the sound field's rows (FIELD: asm/wave.asm; its window's), a few to a line (dasm's")
     tab.append("; lines are short)")
     for name, op in (("fld_lo", "<"), ("fld_hi", ">")):
-        for k in range(0, H, 8):
-            tab.append(f"{name if k == 0 else '':8s} .byte " + ",".join(f"{op}(FIELD+{y * W})" for y in range(k, min(k + 8, H))))
+        for k in range(0, frows * SH, 8):
+            tab.append(f"{name if k == 0 else '':8s} .byte " + ",".join(f"{op}(FIELD+{y * fcols * SW})" for y in range(k, min(k + 8, frows * SH))))
     tab.append("scr_x40  .byte " + ",".join(str(c * SW) for c in range(cols)))
     tab.append("scr_y23  .byte " + ",".join(str(r * SH) for r in range(nrows)))
     tab.append("scr_row  .byte " + ",".join(str(r * cols) for r in range(nrows)) + "   ; a screen row's first screen")

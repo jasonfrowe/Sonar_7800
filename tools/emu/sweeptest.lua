@@ -2,7 +2,8 @@
 -- at all (the sub silent). The hunter starts pinging after the silence,
 -- roams screen by screen (the one it saw longest ago next), pinging as
 -- it comes into each, and finds the sub (its ping in the sub's screen: it
--- tracks the sub) before the sub's air would run out (150 seconds). Nothing poked. Prints each ping
+-- tracks the sub) within 5 minutes (how long it takes, against the air, is
+-- the balance). Nothing poked. Prints each ping
 -- and "result <pings> <screens searched> <found: 1/0> <seconds>".
 -- RAM: h_pings $7073, h_scr $27F3, h_state $27ED, gover (BASIC's k) $F0.
 local b1
@@ -30,7 +31,7 @@ emu.register_frame_done(function()
   end
   local st = mm:read_u8(0x27ED)
   local found = st == 1 or st == 3 or mm:read_u8(0xF0) ~= 0
-  if found or f > 204 + 150 * 60 then
+  if found or f > 204 + 300 * 60 then
     print(string.format("audible %d of %d", audible, last))
     print(string.format("result %d %d %d %.0f", last, nscr, found and 1 or 0, (f - 204) / 60))
     manager:machine():exit()
