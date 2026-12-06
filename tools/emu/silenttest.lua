@@ -2,7 +2,7 @@
 -- the sub still and silent at the start (the air kept full), the hunter
 -- from its own start: it must catch the sub within LIMIT seconds. All
 -- through, it's never in rock and never jumps a cell (nobody pings, so
--- nothing pulls it). Prints "result caught <s> <rock> <jumps>" or "result
+-- nothing tells it where the sub is). Prints "result caught <s> <rock> <jumps>" or "result
 -- free <s> <rock> <jumps>".
 -- RAM: g_seed $6CCB, t_rand $6CE4; h_wx $27E3 (high $70C1), h_wy $27E4;
 -- s_air $707E; gover (BASIC's k) $F0.

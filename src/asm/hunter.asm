@@ -17,9 +17,8 @@
 ;
 ; Like a ghost, it has a place it makes for (n_tx...): where it last knew
 ; the sub was. Out of sight in the chase, that's where it last saw it; the
-; sub's ping tells it anew (and pulls it a screen nearer first:
-; hun_closer), as do the engine heard near, or its own ping finding the sub
-; in its screen. It goes room to room to the place's room, tours its paths
+; sub's ping tells it anew (only that: it isn't moved), as do the engine
+; heard near, or its own ping finding the sub in its screen. It goes room to room to the place's room, tours its paths
 ; there (out to each opening's mouth and back and to each lookout: from them
 ; it sees all the room) until it sees the place, and goes straight to it;
 ; nothing there, it patrols.
@@ -42,7 +41,7 @@
 ;   son_hunt    a frame: swim, the engine, its sonar, the news (s_event 5
 ;               caught, 6 it came into the sub's screen, 10 the engine
 ;               heard, 12 it pinged)
-;   hun_hearsub the sub's ping: the place it makes for, pulled a screen nearer
+;   hun_hearsub the sub's ping: the place it makes for
 ;   hun_hear    a decoy's ping at (h_t0, h_t1): likewise, the decoy
 ;   hun_respawn destroyed: back far away (s_event 14)
 ;   hun_len     the sub's world cell (h_t0, h_t1) and the straight line from
@@ -100,7 +99,6 @@ n_w1     = $70F1
 n_w2     = $70F2
 n_vis    = $70F3
 n_sr     = $70F4   ; (a room: the sub's, the place it's making for)
-n_tscr   = $70F5   ; the place's screen
 h_onscr  = $27FB   ; 1 while it's in the sub's screen
 h_dcx    = $27FC   ; the cell it's drawn in (for the rays)
 h_dcy    = $27FD
@@ -659,7 +657,7 @@ hk_rand
     rts
 
 ; it makes for the place (n_tx...) as state A (3 where the sub was, 2 a
-; decoy): its room (n_sr, n_troom) and screen (n_tscr); in the room it tours
+; decoy): its room (n_sr, n_troom); in the room it tours
 ; its paths until it sees the place
 hu_go
     sta h_state
@@ -672,7 +670,6 @@ hu_go
     lda n_ty
     sta h_t1
     jsr w_scr
-    sta n_tscr
     asl
     cpy #ROOM_W
     bcc hg_l
@@ -906,8 +903,7 @@ ho_yes
     rts
 
 ; the sub's ping (not a decoy's): where the sub is now is the place it
-; makes for, and it's pulled a screen nearer (hun_closer); not while it's on
-; the sub already, or after a decoy
+; makes for; not while it's on the sub already, or after a decoy
 hun_hearsub
     lda h_state
     cmp #1
@@ -917,86 +913,8 @@ hun_hearsub
     jsr hun_len
     jsr hu_mark
     lda #3
-    jsr hu_go
-    jmp hun_closer
+    jmp hu_go
 hhs_out
-    rts
-
-; the hunter a screen nearer the place it makes for (the longer way,
-; columns or rows), at the hub of the room there nearer the place's by the
-; way through (h_rd); not into the place's screen or the sub's, nor from
-; the sub's
-hun_closer
-    lda n_sr
-    cmp n_rdroom       ; (the rooms' distances: already to the place's?)
-    beq hcl_rd
-    jsr nv_bfs
-hcl_rd
-    lda h_scr
-    cmp n_tscr
-    beq hc_no
-    cmp s_scr
-    beq hc_no
-    tax
-    ldy n_tscr
-    lda scr_c,y
-    sec
-    sbc scr_c,x
-    sta n_dx           ; columns to go (signed)
-    bpl hc_ca
-    eor #$FF
-    clc
-    adc #1
-hc_ca
-    sta n_w
-    lda scr_r,y
-    sec
-    sbc scr_r,x
-    sta n_dy           ; rows to go
-    bpl hc_ra
-    eor #$FF
-    clc
-    adc #1
-hc_ra
-    cmp n_w
-    bcc hc_col
-    ; a row nearer
-    lda n_dy
-    bmi hc_up
-    txa
-    clc
-    adc #WORLD_COLS
-    bne hc_to
-hc_up
-    txa
-    sec
-    sbc #WORLD_COLS
-    jmp hc_to
-hc_col
-    lda n_dx
-    bmi hc_left
-    inx
-    txa
-    bne hc_to
-hc_left
-    dex
-    txa
-hc_to
-    cmp n_tscr
-    beq hc_no
-    cmp s_scr
-    beq hc_no
-    ; (its two rooms: the nearer the sub's)
-    asl
-    tax
-    lda h_rd+1,x
-    cmp h_rd,x
-    txa
-    bcs hc_put
-    ora #1
-hc_put
-    jmp hu_put
-hc_no
     rts
 
 ; a decoy's ping at (h_t0, h_t1): a ping like the sub's, from anywhere, and
@@ -1004,8 +922,7 @@ hc_no
 hun_hear
     jsr hu_mark
     lda #2
-    jsr hu_go
-    jmp hun_closer
+    jmp hu_go
 
 ; the sub's world cell (h_t0, h_t1), and h_len: the straight line from the
 ; hunter to it, in cells (the trig block's LEN; 255 for 255 and up)

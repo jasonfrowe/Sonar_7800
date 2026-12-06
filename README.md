@@ -17,8 +17,8 @@ an Atari 7800 emulator with the AstroCart's math unit.
 interconnected caves (a new cave each dive, or one of 10,000 chosen by
 number on the title), find the 40 prizes and bring them back up before the
 air runs out (air pockets, hidden in the dark, refill it on the way). Button 1 pings: the ring lights the walls and shows the gold
-prizes, but a red sub prowling the caves hears it: each ping draws it a
-screen nearer, and it makes for where you were; when it can get straight
+prizes, but a red sub prowling the caves hears it: each ping tells it
+where you were, and it makes for there; when it can get straight
 to you, it comes, but you're faster. Silent, you can hide a while, not for
 ever: its patrols and its own pings find you. Button 2 drops a decoy that
 pings in your place: the hunter always goes for it (and is destroyed when
@@ -45,7 +45,7 @@ Needs [wasmtime](https://wasmtime.dev) (7800basic is vendored in
 tools/build.sh      # -> build/sonar.a78 (math unit header set)
 tools/test_ping.sh  # a bot pings in the cave, headless (the a7800 fork)
 tools/test_world.sh # through a passage, a prize picked up and returned
-tools/test_hunter.sh # the hunter: its paths, pulled by pings, decoys, its sonar, the chase, where it saw you last, caught
+tools/test_hunter.sh # the hunter: its paths, making for your pings, decoys, its sonar, the chase, where it saw you last, caught
 tools/test_sweep.sh  # no input: the hunter roams, pinging, and finds the sub
 tools/test_silent.sh # the sub silent at the start, six caves: hidden a while, not for ever
 tools/seedworld.py 0427   # cave 0427 as text (--check N: N caves checked)
@@ -80,7 +80,7 @@ branch has the math unit and its trig block.
 | `tools/cave.py` | The room library to its tiles and tables |
 | `tools/test_ping.sh`, `tools/emu/pingtest.lua` | Headless test: dive, ping, move, ping |
 | `tools/test_world.sh`, `tools/emu/worldtest.lua` | Headless test: a prize picked up and returned; every passage between screens, both ways |
-| `tools/test_hunter.sh`, `tools/emu/huntertest.lua` | Headless test: the hunter on its paths, pulled by pings, drawn by a decoy (in the chase too), its sonar and bearing, the chase (slower than the sub), where it saw the sub last, the catch; never in rock |
+| `tools/test_hunter.sh`, `tools/emu/huntertest.lua` | Headless test: the hunter on its paths, making for where the pings were (never moved by them), drawn by a decoy (in the chase too), its sonar and bearing, the chase (slower than the sub), where it saw the sub last, the catch; never in rock |
 | `tools/test_silent.sh`, `tools/emu/silenttest.lua` | Headless test: a silent sub at the start, six caves: caught in half at least within the air, the hunter never in rock, never a jump |
 | `tools/test_sweep.sh`, `tools/emu/sweeptest.lua` | Headless test: a silent dive, and the hunter's sonar finds the sub |
 | `docs/DESIGN.md` | The design: the idea, open questions, the prototype |

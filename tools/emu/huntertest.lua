@@ -1,9 +1,8 @@
 -- The hunter, headless (tools/test_hunter.sh), Pac-Man style: on its paths
 -- room to room, straight for the sub when it sees it.
 --   It starts far off (5 screens or more), at a room's hub, and patrols.
---   The sub's ping pulls it a screen nearer, to a room's hub there, and it
---   hunts the sub's room (far off, the dive's music still); next door, it
---   isn't pulled into the sub's screen.
+--   The sub's ping gives it a place to make for, the sub's room, but
+--   doesn't move it (far off, the dive's music still).
 --   A decoy pings: the hunter goes for it, and is destroyed
 --   (back far away).
 --   Its own sonar, the sub quiet: from the next screen its bearing (3 or 4
@@ -16,8 +15,8 @@
 --   turns the hunter, the sub still in sight, and it's destroyed.
 --   And pinging every 3 seconds from the start, it comes and catches the
 --   sub.
--- All through: it's never in rock, and it never jumps a cell but when it's
--- put (the tests, a pull).
+-- All through: it's never in rock, and it never jumps a cell but when the
+-- test puts it (or a decoy destroys it).
 -- Prints each check and "result <passed> <of>".
 -- RAM: s_scr $27D8, h_wx $27E3 (high $70C1), h_wy $27E4, h_dir $27E5,
 -- h_prog $27E6, h_n $27E7, h_state $27ED (0 patrol 1 chase 2 decoy 3 hunt),
@@ -139,10 +138,10 @@ emu.register_frame_done(function()
   end
   if f > 240 then
     mm:write_u8(0x707E, 250)
-    -- never in rock; never a jump but when it's put or pulled
+    -- never in rock; never a jump but when the test puts it
     local hx, hy = hunter_x(mm), mm:read_u8(0x27E4)
     if not open(hx, hy) then rock = rock + 1; if rock < 4 then print(string.format("frame %d: the hunter in rock at (%d, %d)", f, hx, hy)) end end
-    if pjx and math.abs(hx - pjx) + math.abs(hy - pjy) > 1 and f - put_f > 2 and f - ping_f > 6 and step ~= "decoy" then
+    if pjx and math.abs(hx - pjx) + math.abs(hy - pjy) > 1 and f - put_f > 2 and step ~= "decoy" then
       jumps = jumps + 1; if jumps < 4 then print(string.format("frame %d: a jump (%d, %d) to (%d, %d) in %s at %d (put %d, ping %d)", f, pjx, pjy, hx, hy, step, dt, f - put_f, f - ping_f)) end
     end
     pjx, pjy = hx, hy
@@ -165,25 +164,15 @@ emu.register_frame_done(function()
       go("ping1")
     end
   elseif step == "ping1" then
-    -- the sub's ping: pulled a screen nearer, it hunts the sub's room
-    if dt == 1 then st.s0 = mm:read_u8(0x27F3) end
+    -- the sub's ping: a place to make for, the sub's room; not moved
+    if dt == 1 then st.s0, st.x, st.y = mm:read_u8(0x27F3), hunter_x(mm), mm:read_u8(0x27E4) end
     if dt >= 2 and dt < 6 then press() end
     if dt == 12 then
-      local s1, r = mm:read_u8(0x27F3), mm:read_u8(0x4310)
-      check(string.format("the ping pulls it a screen nearer (%d to %d)", apart(st.s0, sscr), apart(s1, sscr)), apart(s1, sscr) == apart(st.s0, sscr) - 1)
-      check("to a room's hub there", r // 2 == s1 and hub[r][1] == hunter_x(mm) and hub[r][2] == mm:read_u8(0x27E4))
-      check("it hunts the sub's room", mm:read_u8(0x27ED) == 3 and mm:read_u8(0x4315) == sroom)
+      check("the ping doesn't move it", math.abs(hunter_x(mm) - st.x) + math.abs(mm:read_u8(0x27E4) - st.y) <= 1)
+      check("it makes for the sub's room", mm:read_u8(0x27ED) == 3 and mm:read_u8(0x4315) == sroom)
     end
     if dt == 300 then
       check(string.format("still far off (%d cells), the dive's music, not the hunt's", mm:read_u8(0x7019)), mm:read_u8(0x27ED) == 3 and mm:read_u8(0x7019) >= 60 and song(mm) == 1)
-      go("pingnext")
-    end
-  elseif step == "pingnext" then
-    -- next door, a ping doesn't pull it into the sub's screen
-    if dt == 1 then put_room(mm, nroom) end
-    if dt >= 4 and dt < 8 then press() end
-    if dt == 14 then
-      check("next door, the ping doesn't pull it into the sub's screen", mm:read_u8(0x27F3) == nscr)
       go("decoy")
     end
   elseif step == "decoy" then
@@ -306,13 +295,13 @@ emu.register_frame_done(function()
       check(string.format("pinging every 3 seconds, it comes and catches the sub (%.1f s)", (dt - 5) / 60), true)
       snap()
       check(string.format("never in rock (%d frames)", rock), rock == 0)
-      check(string.format("never a jump but when it's put or pulled (%d)", jumps), jumps == 0)
+      check(string.format("never a jump, pings or not (%d)", jumps), jumps == 0)
       print(string.format("result %d %d", pass, total)); manager:machine():exit()
     end
-    if dt > 90 * 60 then
+    if dt > 180 * 60 then
       check("pinging every 3 seconds, it comes and catches the sub", false)
       check(string.format("never in rock (%d frames)", rock), rock == 0)
-      check(string.format("never a jump but when it's put or pulled (%d)", jumps), jumps == 0)
+      check(string.format("never a jump, pings or not (%d)", jumps), jumps == 0)
       print(string.format("result %d %d", pass, total)); manager:machine():exit()
     end
   end

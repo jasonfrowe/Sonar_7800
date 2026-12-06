@@ -1,9 +1,9 @@
 #!/bin/sh
-# The hunter searches: the sub silent, it pings screen by screen until it
-# finds the sub (tools/emu/sweeptest.lua). Wants 3 pings or more, 3
-# screens searched or more, the sub found within 15 minutes (the time it
-# takes, against the air's 10 minutes, is the game's balance: it's
-# printed), and its pings heard (each plays its sound).
+# The hunter searches: the sub silent, it pings screen by screen
+# (tools/emu/sweeptest.lua), for 15 minutes or until it finds the sub.
+# Wants 3 pings or more, 3 screens searched or more, and its pings heard
+# (each plays its sound). Whether it found the sub, and when, is printed
+# (a silent sub can hide a while: tools/test_silent.sh is the test of that).
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 A7800=${A7800:-$HOME/Software/a7800/mame64}
 OUT="$ROOT/build/sweep"
@@ -16,8 +16,9 @@ LOG=$(SEED="$SEED" WORLD="$OUT/world.txt" "$A7800" a7800 -cart "$ROOT/build/sona
 echo "$LOG" | grep -v "^result"
 set -- $(echo "$LOG" | sed -n 's/^result //p')
 AUD=$(echo "$LOG" | sed -n 's/^audible \([0-9]*\) of.*/\1/p')
-if [ -n "$1" ] && [ "$1" -ge 3 ] && [ "$2" -ge 3 ] && [ "$3" = 1 ] && [ "$AUD" -ge $(( $1 - 1 )) ]; then
-  echo "sweep test: PASS (found in $4 s, $1 pings, $2 screens)"
+if [ -n "$1" ] && [ "$1" -ge 3 ] && [ "$2" -ge 3 ] && [ "$AUD" -ge $(( $1 - 1 )) ]; then
+  if [ "$3" = 1 ]; then F="found in $4 s"; else F="not found in $4 s"; fi
+  echo "sweep test: PASS ($F, $1 pings, $2 screens)"
 else
   echo "sweep test: FAIL ($*)"; exit 1
 fi

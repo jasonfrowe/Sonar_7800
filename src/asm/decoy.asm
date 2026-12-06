@@ -6,8 +6,8 @@
 ; is destroyed: the decoy goes, and the hunter comes back far away
 ; (hun_respawn: s_event 14). Each of its pings is a ping from there: the rays light the walls
 ; round it (if it's in the sub's screen: son_ping from its place), and the
-; hunter hears it from anywhere, a ping like the sub's (hun_hear): pulled a
-; screen nearer, it goes for the decoy whatever it was doing.
+; hunter hears it from anywhere, a ping like the sub's (hun_hear): the
+; decoy's the place it makes for, whatever it was doing.
 ;
 ; This file is bank 7's, with the hunter (sonar.asm's far_ calls).
 ;
