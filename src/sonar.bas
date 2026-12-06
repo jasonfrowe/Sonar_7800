@@ -51,6 +51,8 @@
  dim fire2held = o
  dim click = p
  dim slot = q
+ dim hpv = r
+ dim hpf = s
 
  rem ** asm/sonar.asm's RAM (docs/DESIGN.md)
  dim cavemap = $2200
@@ -77,6 +79,7 @@
  dim dy = $705A
  dim dflash = $7069
  dim hblipf = $706C
+ dim honscr = $27FB
  dim sscr = $27D8
  dim px = $7030
  dim py = $7034
@@ -185,7 +188,7 @@ end
  savescreen
  fireheld = 1 : fire2held = 1 : click = 0
  pingv = 0 : echov = 0 : chirp = 0
- gover = 0 : dread = 0 : sting = 0 : won = 0
+ gover = 0 : dread = 0 : sting = 0 : won = 0 : hpv = 0
  gosub music
 gameloop
  restorescreen
@@ -286,6 +289,7 @@ end
  if sevent = 8 then chirp = 6
  if sevent = 9 then pingv = 6 : pingf = 3
  if sevent = 10 then sting = 40 : dread = 60
+ if sevent = 12 then gosub hping
  sevent = 0
  return
 evcaught
@@ -298,6 +302,13 @@ end
  jsr mus_off
 end
  sevent = 0
+ return
+
+ rem ** the hunter's ping: loud in the sub's screen, faint from elsewhere
+hping
+ hpf = 20
+ hpv = 4
+ if honscr then hpv = 14
  return
 
  rem ** the music, every 16 frames: the dive, its voices opening with the
@@ -360,6 +371,15 @@ sounds
  if sting = 0 then AUDV0 = 0
  goto sounds2
 sounds0
+ rem ** the hunter's ping (TIA 0, over the chirps and the sub's ping): a
+ rem ** low, harsh tone that falls and fades
+ if hpv = 0 then goto sounds0b
+ AUDC0 = 6 : AUDF0 = hpf : AUDV0 = hpv
+ tmp = frm & 1
+ if tmp then hpv = hpv - 1 : hpf = hpf + 1
+ if hpv = 0 then AUDV0 = 0
+ goto sounds2
+sounds0b
  if chirp = 0 then goto sounds1
  chirp = chirp - 1
  tmp = chirp & 7

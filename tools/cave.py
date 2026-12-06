@@ -150,6 +150,7 @@ def main():
             tab.append(f"{name if k == 0 else '':8s} .byte " + ",".join(f"{op}(FIELD+{y * W})" for y in range(k, min(k + 8, H))))
     tab.append("scr_x40  .byte " + ",".join(str(c * SW) for c in range(cols)))
     tab.append("scr_y23  .byte " + ",".join(str(r * SH) for r in range(nrows)))
+    tab.append("scr_row  .byte " + ",".join(str(r * cols) for r in range(nrows)) + "   ; a screen row's first screen")
     GEN.mkdir(parents=True, exist_ok=True)
     (GEN / "world.asm").write_text("\n".join(tab) + "\n")
     for b, lines in banks.items():

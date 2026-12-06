@@ -19,8 +19,9 @@ runs the engine (it lights the walls right round you, and it's heard);
 button 1 pings (the ring lights the walls and shows the gold prizes, and
 it's heard farther); button 2 drops a decoy, which pings from where it lies
 for a while and then comes back to you. A red sub hunts by sound, chasing
-noisily or lying in ambush, and the music builds as you go deeper and when
-you've been heard. See [docs/DESIGN.md](docs/DESIGN.md).
+noisily or lying in ambush; keep quiet too long and it pings for you,
+screen by screen. The music builds as you go deeper and when you've been
+heard. See [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Why the math unit
 
@@ -41,7 +42,8 @@ Needs [wasmtime](https://wasmtime.dev) (7800basic is vendored in
 tools/build.sh      # -> build/sonar.a78 (math unit header set)
 tools/test_ping.sh  # a bot pings in the cave, headless (the a7800 fork)
 tools/test_world.sh # through a passage, a prize picked up and returned
-tools/test_hunter.sh # the hunter: far, wandering, drawn by a ping, caught
+tools/test_hunter.sh # the hunter: far, wandering, decoys, ambush, its sonar, caught
+tools/test_sweep.sh  # the sub silent: the hunter searches, pinging, and finds it
 tools/makeworld.py  # a new draft of caves/world.txt (--seed N), to edit by hand
 tools/play.sh       # run it in the a7800 fork
 ```
@@ -70,6 +72,7 @@ branch has the math unit and its trig block.
 | `tools/test_ping.sh`, `tools/emu/pingtest.lua` | Headless test: dive, ping, move, ping |
 | `tools/test_world.sh`, `tools/emu/worldtest.lua` | Headless test: a prize picked up and returned; every passage between screens, both ways |
 | `tools/test_hunter.sh`, `tools/emu/huntertest.lua` | Headless test: the hunter starts far, wanders, follows a decoy, waits in ambush until the engine wakes it, catches; the music for each |
+| `tools/test_sweep.sh`, `tools/emu/sweeptest.lua` | Headless test: a silent dive, and the hunter's sonar finds the sub |
 | `docs/DESIGN.md` | The design: the idea, open questions, the prototype |
 | `docs/MATHUNIT.md` | The AstroCart math unit (version 2), for reference |
 | `tools/build.sh`, `tools/play.sh` | Build and run |

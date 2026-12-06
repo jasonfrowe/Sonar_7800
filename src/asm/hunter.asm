@@ -19,6 +19,14 @@
 ; The sub's engine (the stick held: hun_engine) lights the walls right round
 ; it and shows anything within a few cells, and a hunter near enough hears
 ; it: it strikes (the chase, faster still; s_event 10 out of an ambush).
+; Its own sonar (hun_sonar): while the sub has been silent a while (no
+; ping, no engine: SILENT_T), the wandering hunter pings, every HPING_T
+; frames. In the sub's screen, its ping finds the sub: its rays light the
+; walls round it, it shows itself, and it comes for the sub (the chase).
+; The sub's screen empty, it moves on, faster: a random cell in a screen
+; next to its own (its way there a search wave from the cell: wave.asm),
+; and it pings again when it gets there (s_event 12 either
+; way: sonar.bas plays it, loud in the sub's screen, faint from elsewhere).
 ; The sub sees it when a ping's ring reaches it (son_ping works out when),
 ; and whenever it's within a few cells (NEAR_X, NEAR_Y: the blip follows
 ; it): a red sub, facing the way it swims (h_blipx, h_blipy, h_blipf;
@@ -29,8 +37,9 @@
 ; so it runs while bank 7 is switched in (sonar.asm's far_ calls).
 ;
 ;   hun_init    at the start of a dive
-;   son_hunt    a frame: swim, the engine, the news (s_event 5 caught, 6 it
-;               came into the sub's screen, 10 it struck)
+;   son_hunt    a frame: swim, the engine, its sonar, the news (s_event 5
+;               caught, 6 it came into the sub's screen, 10 it struck, 12
+;               it pinged)
 ;   hun_hear    a sound at the world cell (h_t0, h_t1): a wave, if the hunter
 ;               could hear it as the crow flies
 ;   hun_len     the sub's world cell (h_t0, h_t1) and the straight line from
@@ -70,6 +79,19 @@ h_face   = $706D   ; the way the hunter faces
 h_pstep  = $706E   ; the ping's ring step that reaches it ($FF: none)
 NEAR_X   = 3       ; cells: within these of the sub it's always seen
 NEAR_Y   = 2
+q_t      = $706F   ; how long the sub's been silent, in 8-frame steps (to 255)
+q_c      = $7070   ; frames to the next step
+h_ptimer = $7071   ; [2] frames to its next ping, searching
+h_pings  = $7073   ; its pings (counted, for the tests)
+SW_CELLS = 40      ; a screen's columns
+h_srch   = $7074   ; 1 while it's searching: on its way to the next screen
+h_prev   = $7077   ; the screen it searched before this one (not straight
+                   ; back there, unless there's no other way)
+h_try    = $7078   ; (the second pass: back is allowed)
+SILENT_T = 60      ; steps of silence (8 seconds) and it starts pinging
+HPING_T  = 600     ; frames between its pings at most (10 seconds): it pings
+                   ; sooner, as it gets where it was searching
+N_SEARCH = 12      ; frames a cell, searching
 h_dist   = $27FA   ; cells to the target (a walk: x + y)
 h_onscr  = $27FB   ; 1 while it's in the sub's screen
 h_dcx    = $27FC   ; the cell it's drawn in (for the rays)
@@ -112,6 +134,17 @@ hun_init
     sta h_eng
     sta h_face
     sta h_blipf
+    sta q_t
+    sta q_c
+    sta h_pings
+    sta h_srch
+    lda #$FF
+    sta h_prev
+    lda #0
+    lda #<HPING_T
+    sta h_ptimer
+    lda #>HPING_T
+    sta h_ptimer+1
     lda #$FF
     sta h_pstep
     lda #N_WANDER
@@ -202,6 +235,7 @@ ht_done
 
 son_hunt
     jsr hun_engine
+    jsr hun_sonar
     lda h_blipt
     beq sh_noblip
     dec h_blipt
@@ -400,7 +434,16 @@ hu_choose
     jsr fld_cell
     sta h_dist
     cmp #128
-    bcs hc_nowave
+    bcc hc_wave
+    jmp hc_nowave
+hc_wave
+    ; the hunter's own search wave: searching, it follows it down
+    lda w_kind
+    beq hc_sound
+    lda h_srch
+    bne hc_hunt
+    jmp hc_wander
+hc_sound
     lda h_state
     bne hc_hunt
     lda w_id
@@ -634,10 +677,25 @@ hw_take
     sta h_dir
     rts
 
-; at the target: hunting, and nothing here, it slows and wanders
+; at the target: hunting, and nothing here, it slows and wanders;
+; searching, it pings (half a second on)
 hu_arrive
+    lda h_srch
+    beq ha_wander
+    lda h_state
+    bne ha_wander
+    ; (the search done: its wave spent; it pings, and searches on from
+    ; there)
+    lda #0
+    sta h_srch
+    sta h_ptimer+1
+    lda #30
+    sta h_ptimer
+    jmp hu_target
+ha_wander
     lda #0
     sta h_state
+    sta h_srch
     lda #N_WANDER
     sta h_n
     jmp hu_target
@@ -883,6 +941,197 @@ he_strike
     jmp wave_start
 he_out
     rts
+
+; its sonar: the sub's silence counted (the engine breaks it; a ping
+; breaks it in sonar.asm's far_ping); the sub silent long enough and the
+; hunter wandering, it pings a second later, then every HPING_T frames
+hun_sonar
+    lda s_joy
+    beq hn_quiet
+    lda #0
+    sta q_t
+    beq hn_count
+hn_quiet
+    dec q_c
+    bpl hn_count
+    lda #7
+    sta q_c
+    lda q_t
+    cmp #255
+    beq hn_count
+    inc q_t
+hn_count
+    lda h_state
+    bne hn_out
+    lda q_t
+    cmp #SILENT_T
+    bcs hn_silent
+    ; (not silent long enough yet: its first ping a second after it is; no
+    ; search)
+    lda #60
+    sta h_ptimer
+    lda #0
+    sta h_ptimer+1
+    lda h_srch
+    beq hn_nos
+    lda #0
+    sta h_srch
+    lda #N_WANDER
+    sta h_n
+hn_nos
+    rts
+hn_silent
+    lda h_ptimer
+    bne hn_tick
+    dec h_ptimer+1
+hn_tick
+    dec h_ptimer
+    lda h_ptimer
+    ora h_ptimer+1
+    bne hn_out
+    ; its ping
+    lda #<HPING_T
+    sta h_ptimer
+    lda #>HPING_T
+    sta h_ptimer+1
+    inc h_pings
+    lda #12
+    sta s_event
+    lda h_scr
+    cmp s_scr
+    bne hn_empty
+    ; the sub's screen: its rays light the walls round it, it shows itself,
+    ; and it has found the sub: the chase, down a wave from the sub
+    lda h_x
+    sta s_ox
+    lda h_y
+    sta s_oy
+    jsr son_ping
+    jsr hun_spot
+    jsr hun_len
+    lda #1
+    sta h_state
+    lda #N_HUNT
+    sta h_n
+    lda #0
+    sta h_mode
+    sta h_srch
+    lda w_id
+    sta h_heard
+    jmp wave_start
+hn_out
+    rts
+hn_empty
+    ; nobody: on to a random cell in a screen next to its own
+    ldy h_wx
+    lda wx_sc,y
+    sta s_t0           ; its screen column
+    ldx #0
+    lda h_wy
+hn_row
+    cmp #ROWS
+    bcc hn_rowd
+    sbc #ROWS
+    inx
+    bne hn_row
+hn_rowd
+    stx s_t1           ; and row
+    lda MU_RND
+    and #3
+    sta s_t2           ; a way to try first
+    lda #0
+    sta h_try
+hn_pass
+    ldy #4
+hn_way
+    lda s_t2
+    and #3
+    tax
+    lda s_t0
+    clc
+    adc ddx,x
+    cmp #WORLD_COLS
+    bcs hn_wnext
+    sta s_cx
+    lda s_t1
+    clc
+    adc ddy,x
+    cmp #WORLD_ROWS
+    bcs hn_wnext
+    sta s_cy
+    ; (not straight back, the first time round)
+    lda h_try
+    bne hn_take
+    ldx s_cy
+    lda scr_row,x
+    clc
+    adc s_cx           ; (the screen)
+    cmp h_prev
+    beq hn_wnext
+hn_take
+    jmp hn_pick
+hn_wnext
+    inc s_t2
+    dey
+    bne hn_way
+    lda h_try
+    bne hn_none
+    inc h_try
+    jmp hn_pass
+hn_none
+    rts
+hn_pick
+    lda h_scr
+    sta h_prev
+    ; a cell in it: open water if 8 tries find it
+    lda #8
+    sta h_steps
+hn_try
+    lda MU_RND
+hn_tx
+    cmp #SW_CELLS-2
+    bcc hn_txok
+    sbc #SW_CELLS-2
+    bcs hn_tx
+hn_txok
+    adc #1
+    ldx s_cx
+    clc
+    adc scr_x40,x
+    sta h_tx
+    sta h_t0
+    lda MU_RND
+hn_ty
+    cmp #ROWS-2
+    bcc hn_tyok
+    sbc #ROWS-2
+    bcs hn_ty
+hn_tyok
+    adc #1
+    ldx s_cy
+    clc
+    adc scr_y23,x
+    sta h_ty
+    sta h_t1
+    jsr fld_cell
+    jsr hu_pass
+    bcs hn_got
+    dec h_steps
+    bne hn_try
+hn_got
+    lda #0
+    sta h_mode
+    sta h_steps
+    lda #1
+    sta h_srch
+    lda #N_SEARCH
+    sta h_n
+    ; its way there: a search wave from the target
+    lda h_tx
+    sta h_t0
+    lda h_ty
+    sta h_t1
+    jmp wave_search
 
 ddx      .byte 0,1,0,$FF
 ddy      .byte $FF,0,1,0

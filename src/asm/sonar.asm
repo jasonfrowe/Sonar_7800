@@ -1183,7 +1183,10 @@ far_frame
     jsr dec_tick
     jmp mus_out
 far_ping
-    ; the sub's ping: the rays from it, and its sound
+    ; the sub's ping: the rays from it, and its sound (and the silence the
+    ; hunter waits on, broken)
+    lda #0
+    sta q_t
     lda s_subx
     sta s_ox
     lda s_suby

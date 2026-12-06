@@ -15,6 +15,10 @@
 ;               (rock or water), silent (waveinit.asm: bank 8, it reads
 ;               the world's banks)
 ;   wave_start  a sound at the world cell (h_t0, h_t1)
+;   wave_search the hunter's way to the world cell (h_t0, h_t1): a wave from
+;               there that's no sound (w_kind 1: hunter.asm doesn't hear
+;               it), as far as SEARCH_MAX, and it stops when it reaches the
+;               hunter; the hunter follows it down
 ;   wave_tick   a frame of the wave
 ;
 ; This file is bank 7's (with the music and the hunter): it only uses the
@@ -43,15 +47,29 @@ w_n      = $7012
 w_id     = $7013   ; counts the waves (the hunter hears each once)
 w_px     = $7014   ; a cell to queue
 w_py     = $7015
+w_kind   = $7075   ; 0 a sound, 1 the hunter's search
+w_max    = $7076   ; how far it spreads (cells)
 w_pu     = temp1   ; (zero page) the row above, and below
 w_pd     = temp3
 
 W_ROCK   = 254
 W_QUIET  = 255
 W_PER_FRAME = 20
+SEARCH_MAX = 120   ; cells: how far a search wave may spread
 CLEAR_ROWS = 8     ; rows of the last wave cleared a frame
 
 wave_start
+    lda #0
+    sta w_kind
+    lda #HEAR
+    sta w_max
+    bne ws_go
+wave_search
+    lda #1
+    sta w_kind
+    lda #SEARCH_MAX
+    sta w_max
+ws_go
     lda h_t0
     sta w_sx
     lda h_t1
@@ -170,6 +188,19 @@ wp_pophi
     lda QY+256,x
     sta w_y
 wp_popped
+    ; (a search that has reached the hunter: done)
+    lda w_kind
+    beq wp_go
+    lda w_x
+    cmp h_wx
+    bne wp_go
+    lda w_y
+    cmp h_wy
+    bne wp_go
+    lda #0
+    sta w_state
+    rts
+wp_go
     inc w_head
     bne wp_hok
     lda w_head+1
@@ -192,7 +223,7 @@ wp_hok
     sta w_pd+1
     ldy w_x
     lda (s_mp),y
-    cmp #HEAR
+    cmp w_max
     bcs wp_next
     adc #1
     sta w_d

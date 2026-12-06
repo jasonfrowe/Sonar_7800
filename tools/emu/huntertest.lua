@@ -8,7 +8,11 @@
 -- the music: the theme on the title, the dive in the shallows (bass and
 -- hats: mask $22). Prints each check and "result <passed> <of>".
 -- Also: it's seen up close (3 cells, no ping, no engine), a ping's ring
--- shows it, and a spent decoy comes back aboard.
+-- shows it, and a spent decoy comes back aboard. And its own sonar: the sub
+-- silent, it pings; in the next screen it finds nobody and moves on; in the
+-- sub's screen its ping finds the sub (it shows, and chases); the sub's own
+-- ping breaks the silence. (h_pings $7073, q_t $706F, h_ptimer $7071 [2],
+-- h_tx $27EB.)
 -- RAM: s_scr $27D8, h_wx $27E3, h_wy $27E4, h_dir $27E5, h_prog $27E6,
 -- h_n $27E7, h_mode $27E8, h_state $27ED (0 wander 1 chase 2 ambush),
 -- h_blipt $27F1, h_scr $27F3; d_left $7050, d_on $7051 [3]; gover (BASIC's k)
@@ -71,6 +75,16 @@ for y = (sy // SH) * SH + 2, (sy // SH) * SH + SH - 2 do
     if not ax and open(x, y) and open(x - 1, y) and open(x + 1, y) then ax, ay = x, y end
   end
 end
+-- in the sub's screen, 12-20 cells from it (for the hunter's own ping)
+local fx2, fy2
+for d = 12, 20 do
+  for y = (sy // SH) * SH + 2, (sy // SH) * SH + SH - 2 do
+    for x = (sx // SW) * SW + 2, (sx // SW) * SW + SW - 3 do
+      if not fx2 and math.abs(x - sx) + math.abs(y - sy) == d and open(x, y) and open(x + 1, y) and open(x - 1, y) then fx2, fy2 = x, y end
+    end
+  end
+end
+local np = 0
 print(string.format("frame 0: sub at (%d, %d); the decoy's hunter at (%s, %s); the near hunter at (%s, %s)",
   sx, sy, tostring(far and far[1]), tostring(far and far[2]), tostring(hx), tostring(hy)))
 local pass, total = 0, 0
@@ -146,7 +160,29 @@ emu.register_frame_done(function()
     if dt >= 4 and dt < 60 then put_hunter(mm, sx + 3, sy); mm:write_u8(0x27E7, 255) end
     if dt == 40 then check("it's seen up close (no ping, no engine)", mm:read_u8(0x27F1) > 0); snap() end
     if dt == 60 then put_hunter(mm, 0, 0); mm:write_u8(0x27E7, 255) end
-    if dt == 140 then go("near") end
+    if dt == 140 then go("sonar") end
+  elseif step == "sonar" then
+    -- the sub silent at the start; the hunter in the next screen, about to
+    -- ping (the silence and its timer set, not waited for)
+    local function soon() mm:write_u8(0x706F, 70); mm:write_u8(0x7071, 20); mm:write_u8(0x7072, 0) end
+    if dt == 1 then put_hunter(mm, ax, ay); soon(); np = mm:read_u8(0x7073) end
+    if dt == 40 then
+      check("the sub silent, the hunter pings", mm:read_u8(0x7073) == np + 1)
+      local tx = mm:read_u8(0x27EB)
+      check("its screen empty, it moves on (a target in another screen)", mm:read_u8(0x27ED) == 0 and tx // SW ~= ax // SW)
+      print(string.format("frame %d: from screen column %d it heads for column %d", f, ax // SW, tx // SW))
+      -- now in the sub's screen, away from it
+      mm:write_u8(0x27F1, 0); put_hunter(mm, fx2, fy2); soon(); np = mm:read_u8(0x7073)
+    end
+    if dt == 80 then
+      check("in the sub's screen, its ping finds the sub (the chase)", mm:read_u8(0x7073) == np + 1 and mm:read_u8(0x27ED) == 1)
+      check("it shows itself", mm:read_u8(0x27F1) > 0); snap()
+      put_hunter(mm, 0, 0); mm:write_u8(0x27E7, 255)
+      mm:write_u8(0x706F, 70)
+    end
+    if dt >= 90 and dt < 94 then held["P1 Button 1"] = true end
+    if dt == 100 then check("the sub's ping breaks the silence", mm:read_u8(0x706F) < 5) end
+    if dt == 200 then go("near") end
   elseif step == "near" then
     -- the sub back at the start, the hunter near it; a ping
     if dt == 1 then

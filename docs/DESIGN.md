@@ -22,6 +22,7 @@ black. The sound does most of the work, which plays to POKEY.
 | **What stays on screen** | Nothing for long: a lit wall is bright for about a second, dotted for another, then a faint trace for a few seconds, then dark again. You have to keep pinging (and keep being heard). Anything that moves is only seen in a fresh ping. |
 | **Passive sonar** | Hold button 2 to listen: the bearings of nearby noises, without making one. |
 | **The hunter** | Blind, hunts by sound: slow while searching. Hearing you, it either chases, fast and noisy (you hear its clicks, and the hunt's music), or lies in ambush, silent, a few cells short of where you were. |
+| **The hunter's sonar** | Keep quiet too long (8 seconds: no ping, no engine) and the hunter starts pinging, screen by screen: its ping in your screen finds you (it shows itself, and comes); an empty screen, it moves on and pings again. Make noise and it hunts you by ear, as before. |
 | **The engine** | Holding the stick runs the engine: the walls right round the sub glow, and anything within a few cells shows; but a hunter that near hears it, and strikes. Let go and you drift silent, and blind. |
 | **Prizes** | Gold gems: a ping's ring always shows the prizes it reaches, through rock or not, and the engine's glow shows the ones close by. |
 | **The hunter, seen** | A red sub, facing the way it swims: a ping's ring always shows it (in the sub's screen), and within a few cells it's always seen, the blip following it. |
@@ -135,6 +136,21 @@ the sub's screen; within 3 cells across and 2 down of the sub it's always
 seen, the blip following it (no ping, no engine needed). It's drawn as a
 red sub facing the way it swims.
 
+**Its sonar** (`hun_sonar`). The sub's silence is counted (no ping, no
+engine, SILENT_T: 8 seconds). Silent long enough, with the hunter
+wandering, it pings a second later and then every 10 seconds at most
+(s_event 12: a low, harsh ping, loud in the sub's screen, faint from
+elsewhere). In the sub's screen its ping finds the sub: its rays light the
+walls round it, it shows itself, and it comes, the chase, down a wave from
+the sub. The screen empty, it moves on: a random cell in a screen next to
+its own (not straight back to the one before, unless there's no other
+way), faster (12 frames a cell), and it pings again when it gets there.
+Its way there is a search wave (`wave_search`): a wave from the cell that
+isn't a sound (w_kind 1: it doesn't hear it), spreading as far as 120
+cells and stopping as it reaches the hunter, which follows it down; any
+sound replaces it. `tools/test_sweep.sh`: a dive with no input, and the
+hunter finds the sub (48 seconds, 6 pings, 5 screens here).
+
 **Decoys** (`asm/decoy.asm`): lent, not used up. Button 2 drops one where
 the sub is (three aboard, up to three out at once). 45 frames on it pings,
 six times, 100 frames apart (about 10 seconds), in its own screen whether
@@ -189,8 +205,8 @@ cheap, and it grows with the world: more depth bands, the same song.
 3. **Something hunting** *(started)*: the hunter far away, wandering,
    drawn by pings it hears, seen only in a ping, the end if it reaches you.
    Sound travels through the water, and the hunter follows it; the chase
-   or the ambush; the engine's glow and noise; decoys. Next: more
-   countermeasures, more hunters.
+   or the ambush; the engine's glow and noise; decoys; its own sonar,
+   searching for a silent sub. Next: more countermeasures, more hunters.
 4. **Feel** *(to revisit)*: the fade's and the ring's speeds, the sub's
    handling, the hunter's hearing; passive listening.
 5. **The game** *(to revisit)*: the world's caves, more creatures that hunt
@@ -227,4 +243,5 @@ screens' worth more) it becomes a window round the sub.
 | `$7019-$702B` | the hunter's ambush and engine, decoys, a ping's origin |
 | `$7030-$7043` | the prizes in the sub's screen (gems: places, timers, ids, ring steps) |
 | `$7050-$706E` | the decoys (three), the hunter's facing and ping step |
+| `$706F-$7078` | the sub's silence, the hunter's sonar and search, the wave's kind and reach |
 | `$7100-$7183` | the music player |

@@ -1,0 +1,29 @@
+-- The hunter's search, headless (tools/test_sweep.sh): a dive with no input
+-- at all (the sub silent). The hunter starts pinging after the silence,
+-- moves on screen by screen, and finds the sub (its ping in the sub's
+-- screen: the chase) within two minutes. Nothing poked. Prints each ping
+-- and "result <pings> <screens searched> <found: 1/0> <seconds>".
+-- RAM: h_pings $7073, h_scr $27F3, h_state $27ED, gover (BASIC's k) $F0.
+local b1
+for tag, port in pairs(manager:machine():ioport().ports) do
+  for name, field in pairs(port.fields) do if name == "P1 Button 1" then b1 = field end end
+end
+local f, last, screens, nscr = 0, 0, {}, 0
+emu.register_frame_done(function()
+  f = f + 1
+  local mm = manager:machine().devices[":maincpu"].spaces["program"]
+  b1:set_value((f >= 200 and f < 204) and 1 or 0)
+  if f < 204 then return end
+  local n = mm:read_u8(0x7073)
+  if n ~= last then
+    last = n
+    local sc = mm:read_u8(0x27F3)
+    if not screens[sc] then screens[sc] = true; nscr = nscr + 1 end
+    print(string.format("ping %d: %.1f s into the dive, in screen %d", n, (f - 204) / 60, sc))
+  end
+  local found = mm:read_u8(0x27ED) == 1 or mm:read_u8(0xF0) ~= 0
+  if found or f > 204 + 120 * 60 then
+    print(string.format("result %d %d %d %.0f", last, nscr, found and 1 or 0, (f - 204) / 60))
+    manager:machine():exit()
+  end
+end)
