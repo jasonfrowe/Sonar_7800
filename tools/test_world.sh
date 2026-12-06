@@ -8,7 +8,7 @@ OUT="$ROOT/build/world"
 rm -rf "$OUT"; mkdir -p "$OUT"
 cd "$(dirname "$A7800")"
 LOG=$(WORLD="$ROOT/caves/world.txt" "$A7800" a7800 -cart "$ROOT/build/sonar.a78" -video none -sound none \
-  -nothrottle -seconds_to_run 500 -snapshot_directory "$OUT" -autoboot_script "$ROOT/tools/emu/worldtest.lua" \
+  -nothrottle -seconds_to_run 1500 -snapshot_directory "$OUT" -autoboot_script "$ROOT/tools/emu/worldtest.lua" \
   -skip_gameinfo -nomouse 2>&1 | grep -E "^frame|^check|^result|LUA")
 echo "$LOG" | grep -v "^result"
 R=$(echo "$LOG" | sed -n 's/^result //p')

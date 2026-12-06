@@ -26,6 +26,7 @@ d_wy     = $7060   ; [3]
 d_timer  = $7063   ; [3] frames to its next ping
 d_pings  = $7066   ; [3] pings it has left
 d_flash  = $7069   ; [3] frames its ping shows (sonar.bas draws it bright)
+d_wxh    = $70C5   ; [3] its world column's high byte
 
 DECOYS   = 3
 DECOY_PINGS = 6
@@ -71,6 +72,8 @@ dd_put
     ldx s_t2
     lda h_t0
     sta d_wx,x
+    lda h_t0h
+    sta d_wxh,x
     lda h_t1
     sta d_wy,x
     lda #DECOY_FIRST
@@ -90,14 +93,25 @@ dt_l
     dec d_flash,x
 dt_f
     lda d_on,x
-    beq dt_next
-    ; the hunter on it: destroyed
+    bne dt_out
+    jmp dt_next
+dt_out
+    ; the hunter on it (within a cell; the columns 16-bit): destroyed
     lda h_wx
     sec
     sbc d_wx,x
+    tay
+    lda h_wxh
+    sbc d_wxh,x
+    sta s_t1
+    tya
     clc
     adc #1
-    cmp #3
+    tay
+    lda s_t1
+    adc #0
+    bne dt_miss
+    cpy #3
     bcs dt_miss
     lda h_wy
     sec
@@ -130,6 +144,8 @@ dt_miss
 dt_wave
     lda d_wx,x
     sta h_t0
+    lda d_wxh,x
+    sta h_t0h
     lda d_wy,x
     sta h_t1
     jsr hun_hear

@@ -45,8 +45,11 @@
 ;   hun_len     the sub's world cell (h_t0, h_t1) and the straight line from
 ;               the hunter to it (h_len)
 
-h_wx     = $27E3   ; its world cell
+h_wx     = $27E3   ; its world cell (the column 16-bit: h_wxh its high byte)
 h_wy     = $27E4
+h_wxh    = $70C1
+h_t0h    = $70C2   ; (h_t0's high byte: a world column)
+h_txh    = $70C4   ; (h_tx's)
 h_dir    = $27E5   ; the way it's swimming (0 up 1 right 2 down 3 left,
                    ; $FF still)
 h_prog   = $27E6   ; frames into this cell's swim
@@ -147,8 +150,10 @@ MU_CTRL  = $043A
 MU_LEN   = $0426   ; the trig block: the length of (X, Y)
 
 hun_init
-    lda #HUNTER_WX
+    lda #<HUNTER_WX
     sta h_wx
+    lda #>HUNTER_WX
+    sta h_wxh
     lda #HUNTER_WY
     sta h_wy
     lda #$FF
@@ -182,11 +187,8 @@ hun_init
     lda #N_WANDER
     sta h_n
     ; its screen, and on to the next
-    ldx h_wy
-    ldy h_wx
-    lda wy_scr,x
-    clc
-    adc wx_sc,y
+    jsr hu_here
+    jsr w_scr
     sta h_scr
     sta h_lastscr
     ; no visits yet (its own screen just now)
@@ -207,7 +209,9 @@ hi_v
 ; rock; outside the field's window: rock or quiet water, from the ROM)
 fld_cell
     lda h_t0
-    cmp #WORLD_W
+    cmp #<WORLD_W
+    lda h_t0h
+    sbc #>WORLD_W
     bcs fc_rock
     lda h_t1
     cmp #WORLD_H
@@ -249,6 +253,9 @@ hu_free
     clc
     adc ddx,x
     sta h_t0
+    lda h_wxh
+    adc ddxh,x
+    sta h_t0h
     lda h_wy
     clc
     adc ddy,x
@@ -257,41 +264,6 @@ hu_free
     sta h_t2
     jsr hu_pass
     lda h_t2
-    rts
-
-; a new target to wander to: a random cell, open water if 8 tries find it
-hu_target
-    lda #8
-    sta h_steps
-ht_try
-    lda MU_RND
-ht_x
-    cmp #WORLD_W
-    bcc ht_xok
-    sbc #WORLD_W
-    bcs ht_x
-ht_xok
-    sta h_tx
-    lda MU_RND
-ht_y
-    cmp #WORLD_H
-    bcc ht_yok
-    sbc #WORLD_H
-    bcs ht_y
-ht_yok
-    sta h_ty
-    sta h_t1
-    lda h_tx
-    sta h_t0
-    jsr fld_cell
-    jsr hu_pass
-    bcs ht_done
-    dec h_steps
-    bne ht_try
-ht_done
-    lda #0
-    sta h_mode
-    sta h_steps
     rts
 
 son_hunt
@@ -316,6 +288,9 @@ sh_noblip
     clc
     adc ddx,x
     sta h_wx
+    lda h_wxh
+    adc ddxh,x
+    sta h_wxh
     lda h_wy
     clc
     adc ddy,x
@@ -335,16 +310,11 @@ hu_nfr
     sta h_face
 hu_pos
     ; its screen and cell
-    ldx h_wy
-    ldy h_wx
-    lda wy_scr,x
-    clc
-    adc wx_sc,y
+    jsr hu_here
+    jsr w_scr
     sta h_scr
-    lda wx_l,y
-    sta h_lx
-    lda wy_l,x
-    sta h_ly
+    sty h_lx
+    stx h_ly
     ; where it's drawn: the cell's centre, and as far along the way it's
     ; swimming as h_prog / h_n of a cell (4 160ths, 8 lines: the divider)
     lda h_lx
@@ -497,10 +467,7 @@ hu_choose
     rts
 hc_go1
     ; its cell's field byte: has a wave reached it?
-    lda h_wx
-    sta h_t0
-    lda h_wy
-    sta h_t1
+    jsr hu_here
     jsr fld_cell
     sta h_dist
     cmp #128
@@ -623,19 +590,38 @@ hc_wait
     bcc hc_wout
     jmp hu_arrive
 hc_wander
-    ; the ways to the target and how far it is
+    ; the ways to the target and how far it is (|dx| 255 at most)
     ldx #$FF
     lda h_tx
     sec
     sbc h_wx
+    sta s_t0
+    lda h_txh
+    sbc h_wxh
+    bmi hc_xn
+    bne hc_xbig
+    lda s_t0
     beq hc_x0
-    bcs hc_xp
+    ldx #1
+    bne hc_x0
+hc_xbig
+    ldx #1
+    lda #255
+    bne hc_x0
+hc_xn
+    eor #$FF           ; (negated: the high byte's, then the low's)
+    sta s_t1
+    lda s_t0
     eor #$FF
+    clc
     adc #1
     ldx #3
-    bne hc_x0
-hc_xp
-    ldx #1
+    bcc hc_xn2
+    inc s_t1
+hc_xn2
+    ldy s_t1
+    beq hc_x0
+    lda #255
 hc_x0
     sta s_t0           ; |dx|
     stx s_nxl          ; its way
@@ -791,8 +777,8 @@ hun_hear
     sec
     sbc h_wx
     sta MU_X
-    lda #0
-    sbc #0
+    lda h_t0h
+    sbc h_wxh
     sta MU_X+1
     lda h_t1
     sec
@@ -810,11 +796,7 @@ hun_hear
 hh_far
     ; too far to follow: a direction (the sound's screen), and roaming, it
     ; heads that way now
-    ldx h_t1
-    ldy h_t0
-    lda wy_scr,x
-    clc
-    adc wx_sc,y
+    jsr w_scr
     sta h_goal
     lda h_state
     bne hh_out
@@ -831,14 +813,15 @@ hun_hearsub
 ; hunter to it, in cells (the trig block's LEN; 255 for 255 and up)
 hun_len
     ldx s_sx
-    lda scr_x40,x
-    sta h_t0
     lda s_subx
     lsr
     lsr
     clc
-    adc h_t0
+    adc scr_x40,x
     sta h_t0
+    lda scr_x40h,x
+    adc #0
+    sta h_t0h
     ldx s_sy
     lda scr_y23,x
     sta h_t1
@@ -853,8 +836,8 @@ hun_len
     sec
     sbc h_wx
     sta MU_X
-    lda #0
-    sbc #0
+    lda h_t0h
+    sbc h_wxh
     sta MU_X+1
     lda h_t1
     sec
@@ -1162,8 +1145,8 @@ hn_snd
     sec
     sbc h_t0
     sta MU_X
-    lda #0
-    sbc #0
+    lda h_wxh
+    sbc h_t0h
     sta MU_X+1
     lda h_wy
     sec
@@ -1257,19 +1240,13 @@ hn_tout
 ; h_goal, the screen a far sound came from, if it has one; not straight
 ; back, the first time round), its way there a search wave from the cell
 hn_move
-    ldy h_wx
-    lda wx_sc,y
+    jsr hu_here
+    jsr w_scr
+    tax
+    lda scr_c,x
     sta s_t0           ; its screen column
-    lda h_wy
-    ldx #0
-hn_row
-    cmp #ROWS
-    bcc hn_rowd
-    sbc #ROWS
-    inx
-    bne hn_row
-hn_rowd
-    stx s_t1           ; and row
+    lda scr_r,x
+    sta s_t1           ; and row
     ; toward a far sound
     lda h_goal
     cmp #$FF
@@ -1453,6 +1430,10 @@ hn_txok
     adc scr_x40,x
     sta h_tx
     sta h_t0
+    lda scr_x40h,x
+    adc #0
+    sta h_txh
+    sta h_t0h
     lda MU_RND
 hn_ty
     cmp #ROWS-2
@@ -1482,6 +1463,8 @@ hn_got
     ; its way there: a search wave from the target
     lda h_tx
     sta h_t0
+    lda h_txh
+    sta h_t0h
     lda h_ty
     sta h_t1
     jmp wave_search
@@ -1582,6 +1565,9 @@ hr_txok
     clc
     adc scr_x40,x
     sta h_t0
+    lda scr_x40h,x
+    adc #0
+    sta h_t0h
     lda MU_RND
 hr_ty
     cmp #ROWS-2
@@ -1602,6 +1588,8 @@ hr_tyok
 hr_got
     lda h_t0
     sta h_wx
+    lda h_t0h
+    sta h_wxh
     lda h_t1
     sta h_wy
     lda #0
@@ -1622,6 +1610,17 @@ hr_got
     sta h_lastscr
     jmp hn_move
 
+; its cell to (h_t0, h_t1)
+hu_here
+    lda h_wx
+    sta h_t0
+    lda h_wxh
+    sta h_t0h
+    lda h_wy
+    sta h_t1
+    rts
+
 ddx      .byte 0,1,0,$FF
+ddxh     .byte 0,0,0,$FF
 ddy      .byte $FF,0,1,0
 hw_turn  .byte 1,0,3,2

@@ -79,8 +79,8 @@ def main():
         fail(f"{path}: no S")
     if len(prizes) > 32:
         fail(f"{len(prizes)} prizes: 32 at most (the collected flags are 4 bytes)")
-    if W > 255 or H > 255:
-        fail(f"{W} x {H} cells: world cells are 8-bit for now (6 screens across, 11 down)")
+    if W > 511 or H > 254:
+        fail(f"{W} x {H} cells: a world column is 9 bits (12 screens across), a row 8 (11 down)")
     # the sound field (the cart's RAM) is a window of the world, up to 4 x 3
     # screens, round the sub (asm/waveinit.asm moves it)
     fcols, frows = min(cols, 4), min(nrows, 3)
@@ -132,15 +132,20 @@ def main():
            f"FIELD_W = {fcols * SW}   ; and cells", f"FIELD_H = {frows * SH}",
            f"HUNTER_WX = {hunter[0]}   ; the hunter's start (world cell)", f"HUNTER_WY = {hunter[1]}", "",
            "; each screen: its address and the bank it's in (the value for $8000)",
-           "scr_lo   .byte " + ",".join(lo), "scr_hi   .byte " + ",".join(hi), "scr_bank .byte " + ",".join(bank), "",
-           "; each prize: its screen and cell"]
+           ]
+    # (a few to a line: dasm's lines are short)
+    for name, vals in (("scr_lo", lo), ("scr_hi", hi), ("scr_bank", bank)):
+        for k in range(0, len(vals), 20):
+            tab.append(f"{name if k == 0 else '':8s} .byte " + ",".join(vals[k:k + 20]))
+    tab += ["", "; each prize: its screen and cell"]
     tab.append("prz_scr  .byte " + (",".join(str((y // SH) * cols + x // SW) for x, y in prizes) or "0"))
     tab.append("prz_cx   .byte " + (",".join(str(x % SW) for x, y in prizes) or "0"))
     tab.append("prz_cy   .byte " + (",".join(str(y % SH) for x, y in prizes) or "0"))
-    tab += ["", "; world cells to screens: a column's screen column and its column in it;",
+    tab += ["", "; world cells to screens: a column (16-bit) / 8's screen column and its",
+            "; first column in it (40 is 8 * 5: plus the column & 7, its column in it);",
             "; a row's first screen (screen row * WORLD_COLS) and its row in it; a",
             "; screen row's offset (row * 40)"]
-    for name, vals in (("wx_sc", [x // SW for x in range(W)]), ("wx_l", [x % SW for x in range(W)]),
+    for name, vals in (("x8_sc", [k * 8 // SW for k in range((W + 7) // 8)]), ("x8_l", [k * 8 % SW for k in range((W + 7) // 8)]),
                        ("wy_scr", [(y // SH) * cols for y in range(H)]), ("wy_l", [y % SH for y in range(H)])):
         for k in range(0, len(vals), 40):
             tab.append(f"{name if k == 0 else '':8s} .byte " + ",".join(map(str, vals[k:k + 40])))
@@ -151,7 +156,8 @@ def main():
     for name, op in (("fld_lo", "<"), ("fld_hi", ">")):
         for k in range(0, frows * SH, 8):
             tab.append(f"{name if k == 0 else '':8s} .byte " + ",".join(f"{op}(FIELD+{y * fcols * SW})" for y in range(k, min(k + 8, frows * SH))))
-    tab.append("scr_x40  .byte " + ",".join(str(c * SW) for c in range(cols)))
+    tab.append("scr_x40  .byte " + ",".join(f"<{c * SW}" for c in range(cols)) + "   ; a screen column's first world column")
+    tab.append("scr_x40h .byte " + ",".join(f">{c * SW}" for c in range(cols)))
     tab.append("scr_y23  .byte " + ",".join(str(r * SH) for r in range(nrows)))
     tab.append("scr_row  .byte " + ",".join(str(r * cols) for r in range(nrows)) + "   ; a screen row's first screen")
     tab.append("scr_c    .byte " + ",".join(str(k % cols) for k in range(nscr)) + "   ; each screen's column")

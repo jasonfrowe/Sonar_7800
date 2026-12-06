@@ -57,6 +57,7 @@ w_pwx    = $7092   ; starts when it's ready): its world cell, kind and reach
 w_pwy    = $7093
 w_pkind  = $7094
 w_pmax   = $7095
+w_pwxh   = $70C8   ; (its column's high byte)
 w_miss   = $708B   ; 1: a search wave ran out without reaching the hunter
                    ; (its target too far round the rock: it picks another)
 w_age    = $7080   ; frames since the wave started (to 255): an old wave's
@@ -99,6 +100,8 @@ ws_go
     bne ws_ok
     lda h_t0
     sta w_pwx
+    lda h_t0h
+    sta w_pwxh
     lda h_t1
     sta w_pwy
     lda w_kind
@@ -148,6 +151,8 @@ wt_go
     sta w_pend
     lda w_pwx
     sta h_t0
+    lda w_pwxh
+    sta h_t0h
     lda w_pwy
     sta h_t1
     lda w_pkind
@@ -254,6 +259,8 @@ wp_cell
     beq wp_done
     lda h_wx
     sta h_t0
+    lda h_wxh
+    sta h_t0h
     lda h_wy
     sta h_t1
     jsr w2f

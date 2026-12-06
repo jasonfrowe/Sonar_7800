@@ -142,7 +142,13 @@ def main():
             continue
         if s not in best or d > best[s][0]:
             best[s] = (d, x + 1, y)
-    picks = sorted(best.values(), reverse=True)[:a.prizes]
+    # (the farthest screens, for a few prizes; spread from the farthest in,
+    # for many: a big world has prizes near and far)
+    ranked = sorted(best.values(), reverse=True)
+    if a.prizes * 2 <= len(ranked):
+        picks = [ranked[i * len(ranked) // a.prizes] for i in range(a.prizes)]
+    else:
+        picks = ranked[:a.prizes]
     for _, x, y in picks:
         out[y][x] = "P"
 

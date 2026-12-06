@@ -101,8 +101,10 @@ local function check(name, ok)
   total = total + 1; if ok then pass = pass + 1 end
   print(string.format("check %s: %s", name, ok and "ok" or "FAILED"))
 end
+-- the hunter's world column is 16-bit ($27E3, high byte $70C1)
+local function hunter_x(mm) return mm:read_u8(0x27E3) + 256 * mm:read_u8(0x70C1) end
 local function put_hunter(mm, x, y)
-  mm:write_u8(0x27E3, x); mm:write_u8(0x27E4, y); mm:write_u8(0x27E5, 0xFF)
+  mm:write_u8(0x27E3, x % 256); mm:write_u8(0x70C1, x // 256); mm:write_u8(0x27E4, y); mm:write_u8(0x27E5, 0xFF)
   mm:write_u8(0x27E6, 0); mm:write_u8(0x27E8, 0); mm:write_u8(0x27ED, 0); mm:write_u8(0x27E7, 20)
 end
 local f, step, t0, h0x, h0y = 0, "title", 0, 0, 0
@@ -119,7 +121,7 @@ emu.register_frame_done(function()
     if f == 150 then check("the theme on the title", song() == 0) end
     if f >= 200 and f < 204 then held["P1 Button 1"] = true end
     if f == 240 then
-      h0x, h0y = mm:read_u8(0x27E3), mm:read_u8(0x27E4)
+      h0x, h0y = hunter_x(mm), mm:read_u8(0x27E4)
       check("the hunter starts in another screen", mm:read_u8(0x27F3) ~= mm:read_u8(0x27D8))
       check("the dive's music, the shallows' voices", song() == 1 and mm:read_u8(0x7102) == 0x22)
       go("ping1")
@@ -132,7 +134,7 @@ emu.register_frame_done(function()
       check("but it gives the hunter a direction (the sub's screen)", mm:read_u8(0x707A) == (sy // SH) * COLS + sx // SW or mm:read_u8(0x27F3) == (sy // SH) * COLS + sx // SW)
     end
     if dt == 400 then
-      check("it wanders", mm:read_u8(0x27E3) ~= h0x or mm:read_u8(0x27E4) ~= h0y)
+      check("it wanders", hunter_x(mm) ~= h0x or mm:read_u8(0x27E4) ~= h0y)
       go("decoy")
     end
   elseif step == "decoy" then
@@ -150,7 +152,7 @@ emu.register_frame_done(function()
       heard = true; check("the hunter hears the decoy", true)
       print(string.format("frame %d: heard the decoy %d frames after the drop (%s)", f, dt, mm:read_u8(0x27ED) == 1 and "the chase" or "an ambush"))
     end
-    local hd = math.abs(mm:read_u8(0x27E3) - sx) + math.abs(mm:read_u8(0x27E4) - sy)
+    local hd = math.abs(hunter_x(mm) - sx) + math.abs(mm:read_u8(0x27E4) - sy)
     if heard and not near and hd <= 7 then
       near = true; check("it goes to the decoy", true)
       print(string.format("frame %d: the hunter %d cells from the decoy", f, hd))
@@ -176,10 +178,10 @@ emu.register_frame_done(function()
     if dt == 10 then put_hunter(mm, ax + 1, ay); mm:write_u8(0x27E7, 255) end
     if dt == 20 then
       local hs = mm:read_u8(0x27F3)
-      local d = math.abs(mm:read_u8(0x27E3) - sx) + math.abs(mm:read_u8(0x27E4) - sy)
+      local d = math.abs(hunter_x(mm) - sx) + math.abs(mm:read_u8(0x27E4) - sy)
       check("the hunter on a decoy is destroyed, and comes back far away", d > 40 and (mm:read_u8(0x7051) + mm:read_u8(0x7052) + mm:read_u8(0x7053)) == 0)
       check("one decoy left", mm:read_u8(0x7050) == 1)
-      print(string.format("frame %d: the hunter back at (%d, %d), screen %d, %d cells away", f, mm:read_u8(0x27E3), mm:read_u8(0x27E4), hs, d))
+      print(string.format("frame %d: the hunter back at (%d, %d), screen %d, %d cells away", f, hunter_x(mm), mm:read_u8(0x27E4), hs, d))
       go("close")
     end
   elseif step == "close" then
@@ -284,7 +286,7 @@ emu.register_frame_done(function()
     if dt == 60 then check("the ambush is silent (the dive plays on)", song() == 1) end
     if not waited and mm:read_u8(0x27ED) == 2 and mm:read_u8(0x27E5) == 0xFF and dt > 20 then
       waited = true; check("it stops short and waits", true)
-      print(string.format("frame %d: the ambush waits, %d cells from the sub", f, math.abs(mm:read_u8(0x27E3) - sx) + math.abs(mm:read_u8(0x27E4) - sy)))
+      print(string.format("frame %d: the ambush waits, %d cells from the sub", f, math.abs(hunter_x(mm) - sx) + math.abs(mm:read_u8(0x27E4) - sy)))
     end
     if waited and dt > 120 then
       -- the engine: the stick held, back and forth

@@ -3,7 +3,9 @@
 -- roams screen by screen (the one it saw longest ago next), pinging as
 -- it comes into each, and finds the sub (its ping in the sub's screen: it
 -- tracks the sub) within 5 minutes (how long it takes, against the air, is
--- the balance). Nothing poked. Prints each ping
+-- the balance). Only the air is poked (kept full, so the dive doesn't end
+-- first: the time to find the sub, against the air's 2.5 minutes, is
+-- printed). Prints each ping
 -- and "result <pings> <screens searched> <found: 1/0> <seconds>".
 -- RAM: h_pings $7073, h_scr $27F3, h_state $27ED, gover (BASIC's k) $F0.
 local b1
@@ -17,6 +19,7 @@ emu.register_frame_done(function()
   local mm = manager:machine().devices[":maincpu"].spaces["program"]
   b1:set_value((f >= 200 and f < 204) and 1 or 0)
   if f < 204 then return end
+  mm:write_u8(0x707E, 250)
   -- (its ping heard: the sound's volume, BASIC's r, $F7)
   if heardat and f == heardat + 3 then
     if mm:read_u8(0xF7) > 0 then audible = audible + 1 end
@@ -30,8 +33,8 @@ emu.register_frame_done(function()
     print(string.format("ping %d: %.1f s into the dive, in screen %d", n, (f - 204) / 60, sc))
   end
   local st = mm:read_u8(0x27ED)
-  local found = st == 1 or st == 3 or mm:read_u8(0xF0) ~= 0
-  if found or f > 204 + 300 * 60 then
+  local found = st == 1 or st == 3
+  if found or mm:read_u8(0xF0) ~= 0 or f > 204 + 600 * 60 then
     print(string.format("audible %d of %d", audible, last))
     print(string.format("result %d %d %d %.0f", last, nscr, found and 1 or 0, (f - 204) / 60))
     manager:machine():exit()

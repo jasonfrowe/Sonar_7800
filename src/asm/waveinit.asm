@@ -18,6 +18,11 @@
 ;                calls it while w_state is 3)
 ;   w2f          world cell (h_t0, h_t1) to the field's: Y its column, X its
 ;                row; carry set if it's outside the window
+;   w_scr        world cell (h_t0, h_t1): A its screen, Y and X its column
+;                and row in it
+;
+; A world column is 16-bit (h_t0 and h_t0h, h_wx and h_wxh...: 10 screens
+; across is 400 columns), a row 8-bit (10 down is 230).
 ;   son_romread  world cell (h_t0, h_t1): W_ROCK or W_QUIET, from the
 ;                world's ROM (its bank left in)
 ;   son_romcell  the same, called from bank 7 (the hunter): bank 7 back
@@ -26,6 +31,9 @@ f_wc     = $708C   ; the window's first screen column and row
 f_wr     = $708D
 f_x0     = $708E   ; and its first world column and row
 f_y0     = $708F
+f_x0h    = $70C3   ; (its first world column's high byte)
+s_t1x    = $70C9   ; (son_romread's)
+w_tmp    = $70CA   ; (w_scr's)
 
 wave_window
     ; its first column: the sub's, less one, kept in the world
@@ -62,6 +70,8 @@ ww_move
     tax
     lda scr_x40,x
     sta f_x0
+    lda scr_x40h,x
+    sta f_x0h
     lda s_t1
     sta f_wr
     tax
@@ -190,9 +200,12 @@ w2f
     lda h_t0
     sec
     sbc f_x0
-    cmp #FIELD_W
-    bcs w2f_out
     tay
+    lda h_t0h
+    sbc f_x0h
+    bne w2f_off
+    cpy #FIELD_W
+    bcs w2f_out
     lda h_t1
     sec
     sbc f_y0
@@ -201,6 +214,37 @@ w2f
     tax
     clc
 w2f_out
+    rts
+w2f_off
+    sec
+    rts
+
+; world cell (h_t0, h_t1): A its screen, Y its column in it, X its row (the
+; flags A's)
+w_scr
+    lda h_t0h          ; (the column / 8)
+    lsr
+    lda h_t0
+    ror
+    lsr
+    lsr
+    tay
+    lda h_t0
+    and #7
+    clc
+    adc x8_l,y
+    pha
+    lda x8_sc,y
+    ldx h_t1
+    clc
+    adc wy_scr,x
+    tay
+    lda wy_l,x
+    tax
+    pla
+    sty w_tmp
+    tay
+    lda w_tmp
     rts
 
 ; (from bank 7) world cell (h_t0, h_t1), read from the world's ROM: W_ROCK
@@ -216,32 +260,20 @@ son_romcell
 ; world cell (h_t0, h_t1), read from the world's ROM: W_ROCK or W_QUIET
 ; (water, a prize, the surface); its bank left in
 son_romread
-    ldx h_t1
-    ldy h_t0
-    lda wy_scr,x
-    clc
-    adc wx_sc,y
-    tax
-    lda scr_bank,x
+    jsr w_scr
+    sty s_t1x
+    tay
+    lda scr_bank,y
     sta currentbank
     sta BANKSEL
-    lda scr_lo,x
-    sta s_cp
-    lda scr_hi,x
-    sta s_cp+1
-    ldx h_t1
-    lda wy_l,x
-    tax
-    lda s_cp
+    lda scr_lo,y
     clc
     adc row40_lo,x
     sta s_cp
-    lda s_cp+1
+    lda scr_hi,y
     adc row40_hi,x
     sta s_cp+1
-    ldy h_t0
-    lda wx_l,y
-    tay
+    ldy s_t1x
     lda (s_cp),y
     beq src_water
     cmp #SH_PRIZE*4

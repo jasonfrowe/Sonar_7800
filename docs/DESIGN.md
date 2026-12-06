@@ -38,21 +38,13 @@ black. The sound does most of the work, which plays to POKEY.
 
 ## How it draws
 
-**The world is a grid of screens** (6 x 4 now, 24 screens, 12 prizes; the
-4 x 3 draft is `caves/world_4x3.txt`; up to 6 screens across and 11 down
-while world cells are 8-bit, and 102 screens in banks 1-6).
-`caves/world.txt` draws it all as one text map (`#` rock, `.` water, `~`
-the surface, a space the air above it, `P` a prize, `S` the start), so the
-openings between screens always line up: water at a screen's edge is a way
-through. `tools/makeworld.py` made the first draft (seeded cellular-
-automaton caves, joined into one cave the sub fits through, a shaft down
-from the surface, a prize in each far screen); edit it by hand.
-`tools/cave.py` cuts it into screens of 40 x 23 cells and works out each
-cell's tile (edge cells see the next screen's cells, so outlines join up):
-the screens go in banks 1-6, 920 bytes each, 17 to a bank (102 screens);
-the tables (each
-screen's bank and address, the prizes, the start, the hunter's start, world
-cells to screens, the sound field's rows) in bank 8 with the code.
+**The world is a grid of screens** (10 x 10 on the big-world branch, 100
+screens, 20 prizes spread from near the entrance to the far corner; the 6 x
+4 world is `caves/world_6x4.txt`, the 4 x 3 draft `caves/world_4x3.txt`). A
+world column is 16-bit (400 of them: h_wx with h_wxh, h_t0 with h_t0h, the
+decoys' and the window's too), a row 8-bit (230): up to 12 screens across
+and 11 down, and 102 screens in banks 1-6. A column's screen and its column
+in it come from tables by the column / 8 (40 is 8 x 5: `w_scr`).
 
 **The screen is a tile map in RAM** (40 x 23 cells of 8 x 8 pixels, $2200),
 drawn with 7800basic's `plotmap`: MARIA reads the map live, so changing a
@@ -180,8 +172,8 @@ tracking the engine, 4 listening.
   tracks it again; not, it roams on.
 
 `tools/test_sweep.sh`: a dive with no input, and the hunter roams, pinging,
-and finds the sub (6 x 4: 150 seconds, 10 screens, 42 pings; against 2.5
-minutes of air, that's the balance to tune).
+and finds the sub, the air kept full so the time is the search's (6 x 4:
+172 seconds, 11 screens; 10 x 10: 578 seconds, 37 screens, 148 pings).
 
 **Air.** AIR_MAX (250) units, one every 36 frames: 2.5 minutes. The surface
 fills it; out of air (s_event 13) the dive is over. The status line shows 8

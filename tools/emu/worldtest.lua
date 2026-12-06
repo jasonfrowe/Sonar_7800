@@ -109,7 +109,7 @@ emu.register_frame_done(function()
   local function go(s) step = s; t0 = f end
   local function song() return mm:read_u8(0x7100) ~= 0 and mm:read_u8(0x7183) or -1 end
   -- (the hunter, out of the way)
-  if f > 240 then mm:write_u8(0x27E3, 0); mm:write_u8(0x27E4, 0); mm:write_u8(0x27E5, 0xFF); mm:write_u8(0x27ED, 0) end
+  if f > 240 then mm:write_u8(0x27E3, 0); mm:write_u8(0x70C1, 0); mm:write_u8(0x27E4, 0); mm:write_u8(0x27E5, 0xFF); mm:write_u8(0x27ED, 0) end
   if step == "title" then
     if f >= 200 and f < 204 then held["P1 Button 1"] = true end
     if f == 260 then
@@ -167,7 +167,9 @@ emu.register_frame_done(function()
       ci = 0; go("cross")
     end
   elseif step == "cross" then
-    -- each passage: warp to its screen, the sub 6 cells from the edge
+    -- each passage: warp to its screen, the sub 6 cells from the edge (the
+    -- air kept full: a big world's passages take longer than it lasts)
+    mm:write_u8(0x707E, 250)
     if dt == 1 then
       ci = ci + 1
       if ci > #crossings then go("air"); return end

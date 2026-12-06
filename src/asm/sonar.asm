@@ -104,8 +104,8 @@ ACCX     = 5       ; the stick's push a frame (1/256ths): x (160ths)
 ACCY     = 10      ; and y (lines: twice as fine)
 FADE_OUT = 3       ; (a mask) level 1 lasts 3-4 passes: a pass is 46 frames
 PRIZE_T  = 100     ; frames a prize shows after the ring reaches it
-AIR_MAX  = 250     ; units of air, AIR_STEP frames each: 2.5 minutes
-AIR_STEP = 36
+AIR_MAX  = 250     ; units of air, AIR_STEP frames each: 5 minutes (a big world)
+AIR_STEP = 72
 SH_PRIZE = 20      ; shapes
 SH_SURF  = 21
 SH_ROCK  = 22
@@ -387,18 +387,27 @@ ss_off
     lda s_cx
     lsr
     lsr
+    ldy #0
     ldx s_cx
     cpx #208
     bcc ss_x1
     sec
     sbc #64
+    ldy #$FF
 ss_x1
+    sty h_t0h
     ldx s_sx
     clc
     adc scr_x40,x
-    cmp #WORLD_W
-    bcs ss_yes
     sta h_t0
+    lda h_t0h
+    adc scr_x40h,x
+    sta h_t0h
+    lda h_t0
+    cmp #<WORLD_W
+    lda h_t0h
+    sbc #>WORLD_W
+    bcs ss_yes
     ; its world row (off the top: -1)
     lda s_cy
     lsr
