@@ -3,6 +3,7 @@ build/ping/
 build/world/
 build/hunter/
 build/sweep/
+build/onscreen/
 .venv/
 __pycache__/
 *.pyc

@@ -1,6 +1,6 @@
 ; Sonar: decoys (docs/DESIGN.md). The sub carries DECOYS for the whole dive.
 ; Button 2 drops one where the sub is; a little after, it starts pinging,
-; DECOY_PINGS times, DECOY_GAP frames apart (about 10 seconds), then it's
+; DECOY_PINGS times, DECOY_GAP frames apart (about 25 seconds), then it's
 ; spent. Up to DECOYS can be out at once, each in its own screen, pinging
 ; whether the sub's there or not. A hunter that reaches one (within a cell)
 ; is destroyed: the decoy goes, and the hunter comes back far away
@@ -29,7 +29,7 @@ d_flash  = $7069   ; [3] frames its ping shows (sonar.bas draws it bright)
 d_wxh    = $70C5   ; [3] its world column's high byte
 
 DECOYS   = 3
-DECOY_PINGS = 6
+DECOY_PINGS = 15
 DECOY_FIRST = 45   ; frames from the drop to its first ping (get clear)
 DECOY_GAP = 100    ; frames between its pings
 

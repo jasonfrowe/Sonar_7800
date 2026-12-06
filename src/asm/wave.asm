@@ -88,6 +88,14 @@ wave_track
     lda #TRACK_W
     sta w_max
     bne ws_go
+wave_far
+    ; (the hunter's fix on the sub in its screen: a sound, as far as a
+    ; search)
+    lda #0
+    sta w_kind
+    lda #SEARCH_MAX
+    sta w_max
+    bne ws_go
 wave_search
     lda #1
     sta w_kind

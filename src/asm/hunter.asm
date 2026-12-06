@@ -115,6 +115,13 @@ BEAR_T   = 90      ; frames the bearing shows
 N_SEARCH = 9       ; frames a cell, roaming to the next screen
 N_TRACK  = 9       ; frames a cell, tracking the engine (slower than the sub)
 TRACK_FIX = 32     ; frames between its fixes on the engine
+NEAR_TRIES = 3     ; fixes in the sub's screen, then it's put nearer
+h_nf     = $70E9   ; (its fixes in the sub's screen, and which screen)
+h_nfscr  = $70EA
+h_pm     = $70EB   ; (hr_place's: 1 within the wave)
+NEAR_FIX = 120     ; and in the sub's screen, engine or not, every other
+                   ; frame (4 seconds: time for the wave to spread 120 cells
+                   ; by water; under 128, h_fix is counted down signed)
 LOST_T   = 120     ; frames of the engine off and the trail's lost
 LOST_PING = 180    ; frames from losing the trail to its ping
 TRACK_RANGE = 24   ; cells as the crow flies: past this, the engine's out of
@@ -588,6 +595,21 @@ hc_nowave
     beq hc_wait
     cmp #3
     bne hc_nw1
+    ; (tracking in the sub's screen: no wave here yet, it heads for the sub
+    ; round the rock, the bug algorithm, till one comes)
+    lda h_onscr
+    beq hc_deaf
+    lda #0
+    sta h_wait
+    jsr hun_len
+    lda h_t0
+    sta h_tx
+    lda h_t0h
+    sta h_txh
+    lda h_t1
+    sta h_ty
+    jmp hc_wander
+hc_deaf
     lda #$FF           ; (tracking: it waits for its next fix; fixes that
     sta h_dir          ; don't reach it, and the trail's lost)
     inc h_wait
@@ -1296,17 +1318,68 @@ hn_found
     sta h_lost
     sta h_fix
     sta h_wait
-    ; (its first fix: where its ping found the sub, however far)
-    lda #TRACK_FIX
-    sta h_fix
-    jsr hun_len
-    lda w_id
-    sta h_heard
-    jmp wave_start
+    ; (its first fix: where its ping found the sub, however far: as far by
+    ; water as a search wave goes)
+    jmp hn_nfix
 
 ; tracking: a fix every TRACK_FIX frames while the engine runs; off too
 ; long and the trail's lost
 hn_track
+    ; in the sub's screen it never loses the trail: a fix every NEAR_FIX
+    ; frames, the engine on or not, as far by water as a search wave goes
+    ; (so it comes round however the rock lies)
+    lda h_onscr
+    beq hn_tfar
+    lda #0
+    sta h_lost
+    lda s_ftick        ; (counted every other frame)
+    lsr
+    bcs hn_tnot
+    dec h_fix
+    bmi hn_nfix
+hn_tnot
+    rts
+; a fix in the sub's screen (counted: NEAR_TRIES of them in this screen and
+; no catch, and the sub's too far round the rock for the wave to reach the
+; hunter: it's put at open water the last wave reached, 16-96 cells from
+; the sub, and comes from there)
+hn_nfix
+    lda s_scr
+    cmp h_nfscr
+    beq hn_nf1
+    sta h_nfscr
+    lda #0
+    sta h_nf
+hn_nf1
+    inc h_nf
+    lda h_nf
+    cmp #NEAR_TRIES
+    bcc hn_nf2
+    lda #0
+    sta h_nf
+    lda s_scr
+    sta s_ray
+    jsr hr_placew
+    bcc hn_nf2
+    lda h_t0
+    sta h_wx
+    lda h_t0h
+    sta h_wxh
+    lda h_t1
+    sta h_wy
+    lda #0
+    sta h_prog
+    sta h_mode
+    lda #$FF
+    sta h_dir
+hn_nf2
+    lda #NEAR_FIX
+    sta h_fix
+    jsr hun_len
+    lda w_id
+    sta h_heard
+    jmp wave_far
+hn_tfar
     lda s_joy
     beq hn_quiet
     lda #0
@@ -1325,6 +1398,14 @@ hn_fix
     sta h_heard
     jmp wave_track
 hn_quiet
+    ; (still on its way down a fix's wave, out of the sub's screen or not:
+    ; the trail's not lost yet)
+    lda h_dist
+    beq hq_count
+    cmp #128
+    bcs hq_count
+    rts
+hq_count
     inc h_lost
     lda h_lost
     cmp #LOST_T
@@ -1677,6 +1758,9 @@ hr_r
 
 ; open water in screen s_ray, 16 tries: (h_t0, h_t1), carry set if found
 hr_place
+    lda #0
+    sta h_pm
+hr_pl2
     ldx s_ray
     lda scr_c,x
     sta s_cx
@@ -1713,13 +1797,31 @@ hr_tyok
     adc scr_y23,x
     sta h_t1
     jsr fld_cell
+    ldx h_pm
+    beq hr_any
+    ; (hr_placew: the wave there 16-96 cells from its source)
+    cmp #16
+    bcc hr_miss
+    cmp #97
+    bcs hr_miss
+    sec
+    rts
+hr_any
     jsr hu_pass
     bcs hr_found
+hr_miss
     dec h_steps
     bne hr_try
     clc
 hr_found
     rts
+
+; open water in screen s_ray the wave's reached, 16-96 cells from its
+; source by water (16 tries): (h_t0, h_t1), carry set if found
+hr_placew
+    lda #1
+    sta h_pm
+    bne hr_pl2
 hr_got
     lda h_t0
     sta h_wx

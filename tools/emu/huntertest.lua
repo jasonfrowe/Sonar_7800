@@ -130,7 +130,7 @@ local f, step, t0, h0x, h0y = 0, "title", 0, 0, 0
 local heard, near, waited, struck, hunted, blip, pinged = false, false, false, false, false, false, false
 local lost, again, freed, calm = false, false, false, false
 local tfree = 0
-local hs0 = 0
+local hs0, d80 = 0, 0
 emu.register_frame_done(function()
   f = f + 1
   local mm, held = m(), {}
@@ -267,20 +267,22 @@ emu.register_frame_done(function()
       check("it shows itself", mm:read_u8(0x27F1) > 0); snap()
       np = mm:read_u8(0x7073)
     end
-    -- the engine off (no input): it loses the trail, then pings, and finds
-    -- the sub again
-    if dt > 80 and not lost and mm:read_u8(0x27ED) == 4 then
-      lost = true; check("the engine off, it loses the trail (and listens)", true)
-      print(string.format("frame %d: the trail lost, %d frames on", f, dt - 80))
-    end
-    if lost and not again and mm:read_u8(0x7073) == np + 1 then
-      again = true; check("then it pings again, and finds the sub", mm:read_u8(0x27ED) == 3)
-      print(string.format("frame %d: it pings again, %d frames on", f, dt - 80))
-      put_hunter(mm, 0, 0); mm:write_u8(0x27E7, 255)   -- (before it reaches the sub)
+    -- the engine off (no input), in the sub's screen: it keeps the trail
+    -- and comes (its fixes don't need the engine there); moved off before
+    -- it gets there
+    if dt == 80 then d80 = math.abs(hunter_x(mm) - sx) + math.abs(mm:read_u8(0x27E4) - sy) end
+    if dt > 80 and not lost then
+      local d = math.abs(hunter_x(mm) - sx) + math.abs(mm:read_u8(0x27E4) - sy)
+      if mm:read_u8(0x27ED) ~= 3 then
+        lost = true; check("the engine off, in the sub's screen it keeps the trail", false)
+      elseif d <= 4 then
+        lost = true; again = true
+        check(string.format("the engine off, in the sub's screen it keeps the trail and comes (%d cells to %d in %.1f s)", d80, d, (dt - 80) / 60), true)
+        put_hunter(mm, 0, 0); mm:write_u8(0x27E7, 255)
+      end
     end
     if dt == 600 then
-      if not lost then check("the engine off, it loses the trail (and listens)", false) end
-      if not again then check("then it pings again, and finds the sub", false) end
+      if not lost then check("the engine off, in the sub's screen it keeps the trail and comes", false) end
       put_hunter(mm, 0, 0); mm:write_u8(0x27E7, 255)
       mm:write_u8(0x706F, 70)
     end

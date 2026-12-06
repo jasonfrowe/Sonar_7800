@@ -45,6 +45,7 @@ tools/test_ping.sh  # a bot pings in the cave, headless (the a7800 fork)
 tools/test_world.sh # through a passage, a prize picked up and returned
 tools/test_hunter.sh # the hunter: far, wandering, decoys, ambush, its sonar, caught
 tools/test_sweep.sh  # no input: the hunter roams, pinging, and finds the sub
+tools/test_onscreen.sh # the hunter in the sub's screen, far round the rock: it gets there
 tools/seedworld.py 0427   # cave 0427 as text (--check N: N caves checked)
 tools/rooms.py      # a new room library, caves/rooms.txt (to edit by hand)
 tools/play.sh       # run it in the a7800 fork
@@ -78,6 +79,7 @@ branch has the math unit and its trig block.
 | `tools/test_ping.sh`, `tools/emu/pingtest.lua` | Headless test: dive, ping, move, ping |
 | `tools/test_world.sh`, `tools/emu/worldtest.lua` | Headless test: a prize picked up and returned; every passage between screens, both ways |
 | `tools/test_hunter.sh`, `tools/emu/huntertest.lua` | Headless test: the hunter starts far, wanders, follows a decoy, waits in ambush until the engine wakes it, catches; the music for each |
+| `tools/test_onscreen.sh`, `tools/emu/onscreentest.lua` | Headless test: the hunter in the sub's screen, at the water farthest from it by the way through, never gets stuck |
 | `tools/test_sweep.sh`, `tools/emu/sweeptest.lua` | Headless test: a silent dive, and the hunter's sonar finds the sub |
 | `docs/DESIGN.md` | The design: the idea, open questions, the prototype |
 | `docs/MATHUNIT.md` | The AstroCart math unit (version 2), for reference |

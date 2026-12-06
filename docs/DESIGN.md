@@ -27,7 +27,7 @@ black. The sound does most of the work, which plays to POKEY.
 | **Prizes** | Gold gems: a ping's ring always shows the prizes it reaches, through rock or not, and the engine's glow shows the ones close by. |
 | **The hunter, seen** | A red sub, facing the way it swims: a ping's ring always shows it (in the sub's screen), and within a few cells it's always seen, the blip following it. |
 | **Air** | 10 minutes of it, refilled at the surface or in an air pocket (air trapped under the rock, deep in the caves: a ping's ring reveals them, like the prizes); out of air, the dive's over. An 8-block gauge on the status line, and a pip when it's low. Not pinging keeps you safe from the hunter, so the challenge is finding air. |
-| **Countermeasures** | Decoys (button 2): three for the whole dive. Each pings for about 10 seconds where it was dropped (in its screen, whether the sub's there or not), lighting the walls round it and drawing the hunter. A hunter that reaches one is destroyed, and comes back far away (the screen farthest from the sub). More to come. |
+| **Countermeasures** | Decoys (button 2): three for the whole dive. Each pings for about 25 seconds where it was dropped (in its screen, whether the sub's there or not), lighting the walls round it and drawing the hunter. A hunter that reaches one is destroyed, and comes back far away (the screen farthest from the sub). More to come. |
 | **Where it is** | The hunter's ping from another screen shows its bearing: red dots by the sub, pointing the way (the trig block's ANG, then a turn of (R, 0)), for a second and a half; the nearer it is, the more dots (LEN: 4 within 40 cells, 3 within 80, 2 within 120, else 1). |
 | **Where you are** | The status line's sector: the screen's column a letter (A west to J east), its row a digit (0 at the surface to 9 deepest). |
 | **Endings** | Caught, or out of air: the dive is over (the reason, the prizes brought home). All the prizes home: the theme, and the caves are quiet again. Fire: the title. |
@@ -216,9 +216,20 @@ tracking the engine, 4 listening.
   engine heard within 7 cells finds the sub too (a strike, out of an
   ambush). The trail's lost when the engine's off 2 seconds, when the sub
   gets past 24 cells (TRACK_RANGE: out of earshot), or when its fixes stop
-  reaching it (TRACK_DEAF: far by water, round the rock). So you can
-  outrun it, engine and all: it's slower than you. (Its first fix, where
-  its ping found the sub, holds however far: the range is the engine's.)
+  reaching it (TRACK_DEAF: far by water, round the rock), but not while
+  it's still on its way down a fix's wave. So you can outrun it, engine
+  and all: it's slower than you. **In the sub's screen it never loses the
+  trail:** its first fix (where its ping found the sub) and then one every
+  4 seconds (NEAR_FIX), engine or not, spread as far as a search wave (120
+  cells by water: `wave_far`), so it comes round however the rock lies;
+  till a wave reaches it, it heads for the sub round the rock (the bug
+  algorithm); and after 3 such fixes in the screen with no catch (the sub
+  too far round for the wave), it's put at open water the last wave
+  reached, 16-96 cells from the sub (`hr_placew`), and comes from there.
+  Sitting still in its screen isn't safe: leave the screen, or drop a
+  decoy. `tools/test_onscreen.sh`: the hunter at the water in the start
+  screen farthest from the sub by water (41-169 cells, six caves), the
+  sub silent: caught in 4-23 seconds.
 - **Listening.** Still for 3 seconds, then it pings: the sub there, it
   tracks it again; not, it roams on.
 - **In the sub's screen** it's half as fast again, whatever it's doing
@@ -248,8 +259,8 @@ the surface. The status line shows 8
 blocks (32 units each), and a pip sounds every half second under 40.
 
 **Decoys** (`asm/decoy.asm`): three for the dive. Button 2 drops one where
-the sub is (up to three out at once). 45 frames on it pings, six times, 100
-frames apart (about 10 seconds), in its own screen whether the sub's there
+the sub is (up to three out at once). 45 frames on it pings, 15 times, 100
+frames apart (about 25 seconds), in its own screen whether the sub's there
 or not: the rays go out from it (son_ping takes its origin, s_ox and s_oy),
 lighting the walls round it, and the sound goes out from it as a wave, so
 the hunter goes after it. A hunter within a cell of one is destroyed
