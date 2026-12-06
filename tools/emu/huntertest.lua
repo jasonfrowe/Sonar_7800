@@ -98,6 +98,7 @@ local function put_hunter(mm, x, y)
 end
 local f, step, t0, h0x, h0y = 0, "title", 0, 0, 0
 local heard, near, waited, struck, hunted, blip, pinged = false, false, false, false, false, false, false
+local lost, again = false, false
 emu.register_frame_done(function()
   f = f + 1
   local mm, held = m(), {}
@@ -116,7 +117,10 @@ emu.register_frame_done(function()
   elseif step == "ping1" then
     if dt < 4 then held["P1 Button 1"] = true end
     if dt > 4 and dt < 300 and mm:read_u8(0x27ED) ~= 0 then heard = true end
-    if dt == 300 then check("a ping from the start isn't heard", not heard) end
+    if dt == 300 then
+      check("a ping from the start isn't heard", not heard)
+      check("but it gives the hunter a direction (the sub's screen)", mm:read_u8(0x707A) == (sy // SH) * COLS + sx // SW or mm:read_u8(0x27F3) == (sy // SH) * COLS + sx // SW)
+    end
     if dt == 400 then
       check("it wanders", mm:read_u8(0x27E3) ~= h0x or mm:read_u8(0x27E4) ~= h0y)
       go("decoy")
@@ -175,14 +179,30 @@ emu.register_frame_done(function()
       mm:write_u8(0x27F1, 0); put_hunter(mm, fx2, fy2); soon(); np = mm:read_u8(0x7073)
     end
     if dt == 80 then
-      check("in the sub's screen, its ping finds the sub (the chase)", mm:read_u8(0x7073) == np + 1 and mm:read_u8(0x27ED) == 1)
+      check("in the sub's screen, its ping finds the sub (it tracks it)", mm:read_u8(0x7073) == np + 1 and mm:read_u8(0x27ED) == 3)
       check("it shows itself", mm:read_u8(0x27F1) > 0); snap()
+      np = mm:read_u8(0x7073)
+    end
+    -- the engine off (no input): it loses the trail, then pings, and finds
+    -- the sub again
+    if dt > 80 and not lost and mm:read_u8(0x27ED) == 4 then
+      lost = true; check("the engine off, it loses the trail (and listens)", true)
+      print(string.format("frame %d: the trail lost, %d frames on", f, dt - 80))
+    end
+    if lost and not again and mm:read_u8(0x7073) == np + 1 then
+      again = true; check("then it pings again, and finds the sub", mm:read_u8(0x27ED) == 3)
+      print(string.format("frame %d: it pings again, %d frames on", f, dt - 80))
+      put_hunter(mm, 0, 0); mm:write_u8(0x27E7, 255)   -- (before it reaches the sub)
+    end
+    if dt == 600 then
+      if not lost then check("the engine off, it loses the trail (and listens)", false) end
+      if not again then check("then it pings again, and finds the sub", false) end
       put_hunter(mm, 0, 0); mm:write_u8(0x27E7, 255)
       mm:write_u8(0x706F, 70)
     end
-    if dt >= 90 and dt < 94 then held["P1 Button 1"] = true end
-    if dt == 100 then check("the sub's ping breaks the silence", mm:read_u8(0x706F) < 5) end
-    if dt == 200 then go("near") end
+    if dt >= 610 and dt < 614 then held["P1 Button 1"] = true end
+    if dt == 620 then check("the sub's ping breaks the silence", mm:read_u8(0x706F) < 5) end
+    if dt == 720 then go("near") end
   elseif step == "near" then
     -- the sub back at the start, the hunter near it; a ping
     if dt == 1 then
@@ -209,12 +229,12 @@ emu.register_frame_done(function()
     if waited and dt > 120 then
       -- the engine: the stick held, back and forth
       held[(dt // 8) % 2 == 0 and "P1 Left" or "P1 Right"] = true
-      if not struck and mm:read_u8(0x27ED) == 1 then struck = true; check("the engine wakes it: it strikes", true) end
+      if not struck and mm:read_u8(0x27ED) == 3 then struck = true; check("the engine wakes it: it strikes, tracking the engine", true) end
     end
     if struck and not hunted and song() == 2 then hunted = true; check("the hunt's music", true) end
     if mm:read_u8(0xF0) ~= 0 then
       if not waited then check("it stops short and waits", false) end
-      if not struck then check("the engine wakes it: it strikes", false) end
+      if not struck then check("the engine wakes it: it strikes, tracking the engine", false) end
       if not hunted then check("the hunt's music", false) end
       if not blip then check("the ping's ring shows it", false) end
       check("it reaches the sub", true)
@@ -222,7 +242,7 @@ emu.register_frame_done(function()
       print(string.format("result %d %d", pass, total)); manager:machine():exit()
     elseif dt > 1500 then
       if not waited then check("it stops short and waits", false) end
-      if not struck then check("the engine wakes it: it strikes", false) end
+      if not struck then check("the engine wakes it: it strikes, tracking the engine", false) end
       check("it reaches the sub", false)
       print(string.format("result %d %d", pass, total)); manager:machine():exit()
     end

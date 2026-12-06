@@ -4,6 +4,8 @@
 -- and the sub onto it; a warp back and up to the surface to return it; and
 -- the prize stays gone; then every passage between screens, both ways:
 -- the sub crosses, keeps going (not stuck in the rock), and comes back.
+-- Last, the air: it drains under water, the surface fills it, and running
+-- out ends the dive (s_air $707E, s_airc $707F; gover, BASIC's k, $F0).
 -- The prize test pings first: the ring reaching it shows it (its gem). The
 -- hunter is kept out of it all (in the rock at the world's corner: the
 -- stick held is the engine, and it would hear).
@@ -87,6 +89,7 @@ local function check(name, ok)
 end
 local f, step, t0 = 0, "title", 0
 local ci, cr, phase, pt, px0 = 0, nil, nil, 0, 0
+local a0 = 0
 emu.register_frame_done(function()
   f = f + 1
   local mm, held = m(), {}
@@ -154,9 +157,7 @@ emu.register_frame_done(function()
     -- each passage: warp to its screen, the sub 6 cells from the edge
     if dt == 1 then
       ci = ci + 1
-      if ci > #crossings then
-        print(string.format("result %d %d", pass, total)); manager:machine():exit(); return
-      end
+      if ci > #crossings then go("air"); return end
       -- (the screen, the sub's place and a standstill, all at once)
       cr = crossings[ci]; mm:write_u8(0x27E2, cr.a)
       mm:write_u8(0x27C4, cr.x * 4 + 2); mm:write_u8(0x27C6, cr.y * 8 + 4)
@@ -189,6 +190,28 @@ emu.register_frame_done(function()
           check(string.format("screen %d back to %d", cr.b, cr.a), false); go("cross")
         end
       end
+    end
+  elseif step == "air" then
+    -- at the start (under the surface), still
+    if dt == 1 then
+      mm:write_u8(0x27E2, (sy // SH) * COLS + sx // SW)
+      mm:write_u8(0x27C4, (sx % SW) * 4 + 2); mm:write_u8(0x27C6, (sy % SH) * 8 + 4)
+      for a = 0x27C7, 0x27CA do mm:write_u8(a, 0) end
+    end
+    if dt == 10 then a0 = mm:read_u8(0x707E) end
+    if dt == 370 then
+      local a1 = mm:read_u8(0x707E)
+      check(string.format("air drains under water (%d to %d in 6 s)", a0, a1), a1 < a0 and a1 >= a0 - 11)
+      mm:write_u8(0x27C6, fy * 8 + 4)
+    end
+    if dt == 376 then check("the surface fills it", mm:read_u8(0x707E) == 250) end
+    if dt == 380 then
+      mm:write_u8(0x27C6, (sy % SH) * 8 + 4)
+      mm:write_u8(0x707E, 1); mm:write_u8(0x707F, 3)
+    end
+    if dt == 400 then
+      check("out of air, the dive ends", mm:read_u8(0xF0) ~= 0 and mm:read_u8(0x707E) == 0); snap()
+      print(string.format("result %d %d", pass, total)); manager:machine():exit()
     end
   end
   for name, field in pairs(fields) do

@@ -49,6 +49,9 @@ w_px     = $7014   ; a cell to queue
 w_py     = $7015
 w_kind   = $7075   ; 0 a sound, 1 the hunter's search
 w_max    = $7076   ; how far it spreads (cells)
+w_age    = $7080   ; frames since the wave started (to 255): an old wave's
+                   ; distances stay in the field, but it's no longer heard
+WAVE_FRESH = 180   ; frames a wave can be heard (it's spread by then)
 w_pu     = temp1   ; (zero page) the row above, and below
 w_pd     = temp3
 
@@ -92,6 +95,11 @@ ws_out
     rts
 
 wave_tick
+    lda w_age
+    cmp #255
+    beq wt_aged
+    inc w_age
+wt_aged
     lda w_state
     cmp #1
     beq wt_clear
@@ -155,6 +163,8 @@ wt_seed
     sta w_maxy
     jsr wq_push
     inc w_id
+    lda #0
+    sta w_age
     lda #2
     sta w_state
     rts

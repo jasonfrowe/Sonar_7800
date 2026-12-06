@@ -1,7 +1,8 @@
 -- The hunter's search, headless (tools/test_sweep.sh): a dive with no input
 -- at all (the sub silent). The hunter starts pinging after the silence,
--- moves on screen by screen, and finds the sub (its ping in the sub's
--- screen: the chase) within two minutes. Nothing poked. Prints each ping
+-- roams screen by screen (the one it saw longest ago next), pinging as
+-- it comes into each, and finds the sub (its ping in the sub's screen: it
+-- tracks the sub) within two minutes. Nothing poked. Prints each ping
 -- and "result <pings> <screens searched> <found: 1/0> <seconds>".
 -- RAM: h_pings $7073, h_scr $27F3, h_state $27ED, gover (BASIC's k) $F0.
 local b1
@@ -21,7 +22,8 @@ emu.register_frame_done(function()
     if not screens[sc] then screens[sc] = true; nscr = nscr + 1 end
     print(string.format("ping %d: %.1f s into the dive, in screen %d", n, (f - 204) / 60, sc))
   end
-  local found = mm:read_u8(0x27ED) == 1 or mm:read_u8(0xF0) ~= 0
+  local st = mm:read_u8(0x27ED)
+  local found = st == 1 or st == 3 or mm:read_u8(0xF0) ~= 0
   if found or f > 204 + 120 * 60 then
     print(string.format("result %d %d %d %.0f", last, nscr, found and 1 or 0, (f - 204) / 60))
     manager:machine():exit()

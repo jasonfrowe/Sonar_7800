@@ -80,6 +80,7 @@
  dim dflash = $7069
  dim hblipf = $706C
  dim honscr = $27FB
+ dim sair = $707E
  dim sscr = $27D8
  dim px = $7030
  dim py = $7034
@@ -278,6 +279,7 @@ end
  rem ** contact)
 event
  if sevent = 5 then goto evcaught
+ if sevent = 13 then goto evnoair
  asm
  jsr son_hud
 end
@@ -292,10 +294,16 @@ end
  if sevent = 12 then gosub hping
  sevent = 0
  return
+evnoair
+ asm
+ jsr son_noair
+end
+ goto evover
 evcaught
  asm
  jsr son_caught
 end
+evover
  gover = 1 : fireheld = 1 : sting = 60 : dread = 120 : pingv = 0
  hblipt = 0
  asm
@@ -317,7 +325,7 @@ hping
  rem ** straight line between them, in cells: huntmask). Voices: 1 lead,
  rem ** 2 bass, 4 harmony, 8 pad, 16 drums, 32 hats.
 music
- if hstate = 1 then goto musichunt
+ if hstate = 1 || hstate = 3 then goto musichunt
  asm
  lda #MUS_DIVE
  jsr mus_call
@@ -401,13 +409,20 @@ sounds2
 sounds3
  rem ** the chase: the hunter's clicks, faster as it nears (TIA 1, over
  rem ** the echo)
- if hstate <> 1 then goto sounds4
+ if hstate <> 1 && hstate <> 3 then goto sounds4
  if click then click = click - 1
  if click > 1 then goto sounds4
  AUDC1 = 8 : AUDF1 = 1 : AUDV1 = 10
  if click = 0 then click = hlen / 2 : click = click + 6
  return
 sounds4
+ rem ** the air low: a pip every half second (TIA 1, over the echo)
+ if sair >= 40 then goto sounds5
+ tmp = frm & 31
+ if tmp > 2 then goto sounds5
+ AUDC1 = 4 : AUDF1 = 6 : AUDV1 = 8
+ return
+sounds5
  if shits then echov = shits : echof = sdist / 8 : echof = echof + 12
  if echov > 6 then echov = 6
  AUDC1 = 12 : AUDF1 = echof : AUDV1 = echov

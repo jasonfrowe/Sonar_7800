@@ -14,14 +14,14 @@ grows. It runs in [js7800_astrocart](https://github.com/jasonfrowe/js7800_astroc
 an Atari 7800 emulator with the AstroCart's math unit.
 
 **Status:** prototype. Dive from the surface into a world of 4 x 3
-interconnected caves, find the 8 prizes and bring them back up. The stick
-runs the engine (it lights the walls right round you, and it's heard);
-button 1 pings (the ring lights the walls and shows the gold prizes, and
-it's heard farther); button 2 drops a decoy, which pings from where it lies
-for a while and then comes back to you. A red sub hunts by sound, chasing
-noisily or lying in ambush; keep quiet too long and it pings for you,
-screen by screen. The music builds as you go deeper and when you've been
-heard. See [docs/DESIGN.md](docs/DESIGN.md).
+interconnected caves, find the 8 prizes and bring them back up before the
+air runs out. Button 1 pings: the ring lights the walls and shows the gold
+prizes, but a red sub hunting by sound hears it, and comes (chasing, or
+creeping in to wait in ambush). Not pinging, you'll be found by its own
+pings as it roams the caves; then it tracks your engine (the stick), so
+drift silent to lose it. Button 2 drops a decoy that pings in your place.
+No weapons: just choices. The music builds as you go deeper and when
+you've been heard. See [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Why the math unit
 
@@ -43,7 +43,7 @@ tools/build.sh      # -> build/sonar.a78 (math unit header set)
 tools/test_ping.sh  # a bot pings in the cave, headless (the a7800 fork)
 tools/test_world.sh # through a passage, a prize picked up and returned
 tools/test_hunter.sh # the hunter: far, wandering, decoys, ambush, its sonar, caught
-tools/test_sweep.sh  # the sub silent: the hunter searches, pinging, and finds it
+tools/test_sweep.sh  # no input: the hunter roams, pinging, and finds the sub
 tools/makeworld.py  # a new draft of caves/world.txt (--seed N), to edit by hand
 tools/play.sh       # run it in the a7800 fork
 ```

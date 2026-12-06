@@ -62,3 +62,5 @@ fld_hi   .byte >(FIELD+0),>(FIELD+160),>(FIELD+320),>(FIELD+480),>(FIELD+640),>(
 scr_x40  .byte 0,40,80,120
 scr_y23  .byte 0,23,46
 scr_row  .byte 0,4,8   ; a screen row's first screen
+scr_c    .byte 0,1,2,3,0,1,2,3,0,1,2,3   ; each screen's column
+scr_r    .byte 0,0,0,0,1,1,1,1,2,2,2,2   ; and row

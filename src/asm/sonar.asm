@@ -71,7 +71,8 @@ s_sy     = $27DA
 s_held   = $27DB   ; prizes aboard
 s_back   = $27DC   ; prizes returned to the surface
 s_event  = $27DD   ; the news (sonar.bas clears it): 1 a prize, 2 prizes
-                   ; returned, 3 all of them, 4 a new screen; the hunter's
+                   ; returned, 3 all of them, 4 the status line (a new
+                   ; screen, the air), 13 out of air; the hunter's
                    ; (hunter.asm): 5 it caught the sub, 6 it came into the
                    ; sub's screen, 7 the first contact
 s_got    = $27DE   ; [4] the prizes collected, a bit each
@@ -88,6 +89,8 @@ p_y      = $7034   ; [4]
 p_t      = $7038   ; [4]
 p_id     = $703C   ; [4] ($FF: none)
 p_step   = $7040   ; [4]
+s_air    = $707E   ; the air left (AIR_MAX full; 0: the dive's over)
+s_airc   = $707F   ; frames to the next unit of air used
 s_mp     = $FC     ; zero page (BASIC's w, x): a map row
 s_cp     = $FE     ; (y, z): the world's ROM
 
@@ -103,6 +106,8 @@ ACCX     = 5       ; the stick's push a frame (1/256ths): x (160ths)
 ACCY     = 10      ; and y (lines: twice as fine)
 FADE_OUT = 3       ; (a mask) level 1 lasts 3-4 passes: a pass is 46 frames
 PRIZE_T  = 100     ; frames a prize shows after the ring reaches it
+AIR_MAX  = 250     ; units of air, AIR_STEP frames each: 2.5 minutes
+AIR_STEP = 36
 SH_PRIZE = 20      ; shapes
 SH_SURF  = 21
 SH_ROCK  = 22
@@ -111,6 +116,8 @@ TEXTBASE = menufont - tiles   ; the font's glyph 0, as a code (its glyph
 CH_0     = 48                 ; characters
 CH_1     = 49
 CH_A     = 65
+CH_FULL  = 35                 ; #: a block of air
+CH_EMPTY = 45                 ; -: none
 
 ; the music (sound.asm, in bank 7): the game's calls switch bank 7 in and
 ; back (the NMI's snd_tick does too: sonar.bas's userinterrupt)
@@ -176,6 +183,10 @@ son_init
     sta s_subyl
     lda #$FF
     sta s_warp
+    lda #AIR_MAX
+    sta s_air
+    lda #AIR_STEP
+    sta s_airc
     lda #START_X
     sta s_subx
     lda #START_Y
@@ -594,6 +605,15 @@ sm_cellat
     beq sm_prize
     cmp #SH_SURF
     bne sm_out
+    ; (the surface: air)
+    lda s_air
+    cmp #AIR_MAX
+    beq sm_aired
+    lda #AIR_MAX
+    sta s_air
+    lda #4
+    sta s_event
+sm_aired
     lda s_held
     beq sm_out
     clc
@@ -865,6 +885,25 @@ sp_out
 son_tick
     lda #0
     sta s_hits
+    ; the air, a unit every AIR_STEP frames (the status line every 16)
+    dec s_airc
+    bne st_air
+    lda #AIR_STEP
+    sta s_airc
+    lda s_air
+    beq st_air
+    dec s_air
+    bne st_airok
+    lda #13
+    sta s_event
+    bne st_air
+st_airok
+    lda s_air
+    and #15
+    bne st_air
+    lda #4
+    sta s_event
+st_air
     ; the prizes' glints fade
     ldy #3
 st_pt
@@ -1102,24 +1141,37 @@ sh_copy
     bpl sh_copy
     lda s_held
     ldx #6
-    jsr sh_num
+    jsr sh_numl
     lda s_back
-    ldx #15
+    ldx #13
     jsr sh_num
     lda #NPRIZES
-    ldx #18
+    ldx #16
     jsr sh_numl
     lda d_left
-    ldx #29
+    ldx #26
     jsr sh_numl
-    lda s_sx
+    ; the air: 8 blocks, each 32 units (a part-block shows)
+    lda s_air
     clc
-    adc #TEXTBASE+CH_A
-    sta HUD+37
-    lda s_sy
-    clc
-    adc #TEXTBASE+CH_1
-    sta HUD+38
+    adc #31
+    ror
+    lsr
+    lsr
+    lsr
+    lsr
+    sta s_t0
+    ldx #0
+sh_air
+    lda #TEXTBASE+CH_FULL
+    cpx s_t0
+    bcc sh_ab
+    lda #TEXTBASE+CH_EMPTY
+sh_ab
+    sta HUD+32,x
+    inx
+    cpx #8
+    bne sh_air
     rts
 ; A (0-99) as two digits at HUD+X, HUD+X+1 (no leading zero)
 sh_num
@@ -1204,7 +1256,7 @@ far_drop
     jsr dec_drop
     jmp mus_out
 
-; the status line when the hunter has the sub
+; the status line when the hunter has the sub, or the air's gone
 son_caught
     ldx #39
 sca_l
@@ -1215,10 +1267,21 @@ sca_l
     dex
     bpl sca_l
     rts
+son_noair
+    ldx #39
+sna_l
+    lda hud_noair,x
+    clc
+    adc #TEXTBASE
+    sta HUD,x
+    dex
+    bpl sna_l
+    rts
 
-; (HELD's digits at 6, HOME's at 15 and 18, DECOYS' at 29, the cave at 37)
-hud_text  .byte " HELD     HOME   /    DECOYS    CAVE    "
+; (HELD's digit at 6, HOME's at 13 and 16, DECOYS' at 26, the air at 32)
+hud_text  .byte " HELD   HOME   /   DECOYS   AIR         "
 hud_won   .byte "  ALL THE PRIZES ARE HOME. WELL DONE!   "
+hud_noair .byte "  OUT OF AIR. THE DIVE IS OVER. FIRE    "
 hud_caught .byte " SOMETHING IN THE DARK FOUND YOU. FIRE  "
 bitmask   .byte 1,2,4,8,16,32,64,128
 

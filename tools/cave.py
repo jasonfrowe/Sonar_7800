@@ -151,6 +151,8 @@ def main():
     tab.append("scr_x40  .byte " + ",".join(str(c * SW) for c in range(cols)))
     tab.append("scr_y23  .byte " + ",".join(str(r * SH) for r in range(nrows)))
     tab.append("scr_row  .byte " + ",".join(str(r * cols) for r in range(nrows)) + "   ; a screen row's first screen")
+    tab.append("scr_c    .byte " + ",".join(str(k % cols) for k in range(nscr)) + "   ; each screen's column")
+    tab.append("scr_r    .byte " + ",".join(str(k // cols) for k in range(nscr)) + "   ; and row")
     GEN.mkdir(parents=True, exist_ok=True)
     (GEN / "world.asm").write_text("\n".join(tab) + "\n")
     for b, lines in banks.items():

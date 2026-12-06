@@ -56,7 +56,8 @@ h_fdir   = $27E9   ; the way it faces along the wall
 h_hitd   = $27EA   ; how far the target was when it met the wall
 h_tx     = $27EB   ; the target (world cell)
 h_ty     = $27EC
-h_state  = $27ED   ; 0 wandering, 1 hunting
+h_state  = $27ED   ; 0 roaming, 1 the chase, 2 an ambush, 3 tracking the
+                   ; engine, 4 listening (the trail lost: still, then a ping)
 h_steps  = $27EE   ; cells along this wall
 h_blipx  = $27EF   ; the blip (160ths, lines) and its frames left
 h_blipy  = $27F0
@@ -88,10 +89,22 @@ h_srch   = $7074   ; 1 while it's searching: on its way to the next screen
 h_prev   = $7077   ; the screen it searched before this one (not straight
                    ; back there, unless there's no other way)
 h_try    = $7078   ; (the second pass: back is allowed)
-SILENT_T = 60      ; steps of silence (8 seconds) and it starts pinging
-HPING_T  = 600     ; frames between its pings at most (10 seconds): it pings
-                   ; sooner, as it gets where it was searching
-N_SEARCH = 12      ; frames a cell, searching
+h_lastscr = $7079  ; the screen it was last in (a new one: it may ping)
+h_goal   = $707A   ; the screen a far sound came from ($FF: none)
+h_lost   = $707B   ; frames tracking with the engine off
+h_fix    = $707C   ; frames to its next fix on the engine
+h_force  = $707D   ; 1: ping when the timer's up, the sub quiet or not
+h_vc     = $7081   ; counts its visits to screens
+h_visit  = $7200   ; [NSCREENS] when it last came into each screen (h_vc):
+                   ; roaming, it goes on to the one it saw longest ago
+QUIET_T  = 40      ; steps of 8 frames (5 seconds) without a ping from the
+                   ; sub, and the hunter pings as it comes into a screen
+HPING_T  = 600     ; frames between its pings at most, the sub quiet
+N_SEARCH = 12      ; frames a cell, roaming to the next screen
+N_TRACK  = 9       ; frames a cell, tracking the engine (slower than the sub)
+TRACK_FIX = 24     ; frames between its fixes on the engine
+LOST_T   = 120     ; frames of the engine off and the trail's lost
+LOST_PING = 180    ; frames from losing the trail to its ping
 h_dist   = $27FA   ; cells to the target (a walk: x + y)
 h_onscr  = $27FB   ; 1 while it's in the sub's screen
 h_dcx    = $27FC   ; the cell it's drawn in (for the rays)
@@ -138,9 +151,11 @@ hun_init
     sta q_c
     sta h_pings
     sta h_srch
+    sta h_force
+    sta h_lost
     lda #$FF
     sta h_prev
-    lda #0
+    sta h_goal
     lda #<HPING_T
     sta h_ptimer
     lda #>HPING_T
@@ -149,7 +164,27 @@ hun_init
     sta h_pstep
     lda #N_WANDER
     sta h_n
-    jmp hu_target
+    ; its screen, and on to the next
+    ldx h_wy
+    ldy h_wx
+    lda wy_scr,x
+    clc
+    adc wx_sc,y
+    sta h_scr
+    sta h_lastscr
+    ; no visits yet (its own screen just now)
+    ldx #NSCREENS-1
+    lda #0
+    sta h_vc
+hi_v
+    sta h_visit,x
+    dex
+    bpl hi_v
+    ldx h_scr
+    inc h_vc
+    lda h_vc
+    sta h_visit,x
+    jmp hn_move
 
 ; the world cell (h_t0, h_t1): its sound field byte in A (off the world:
 ; rock)
@@ -426,6 +461,14 @@ hu_off
 
 ; which way next (h_dir), at a cell
 hu_choose
+    ; (listening: still)
+    lda h_state
+    cmp #4
+    bne hc_go1
+    lda #$FF
+    sta h_dir
+    rts
+hc_go1
     ; its cell's field byte: has a wave reached it?
     lda h_wx
     sta h_t0
@@ -446,6 +489,12 @@ hc_wave
 hc_sound
     lda h_state
     bne hc_hunt
+    ; (an old wave, over: not heard)
+    lda w_age
+    cmp #WAVE_FRESH
+    bcc hc_fresh
+    jmp hc_wander
+hc_fresh
     lda w_id
     cmp h_heard
     bne hc_heard
@@ -516,6 +565,12 @@ hc_nowave
     beq hc_wander
     cmp #2
     beq hc_wait
+    cmp #3
+    bne hc_nw1
+    lda #$FF           ; (tracking: it waits for its next fix)
+    sta h_dir
+    rts
+hc_nw1
     lda #$FF
     sta h_dir
     inc h_wait
@@ -648,7 +703,7 @@ hc_wall
     sta h_state
     lda #N_WANDER
     sta h_n
-    jsr hu_target
+    jsr hn_move
     lda #$FF
     sta h_dir
     rts
@@ -680,25 +735,20 @@ hw_take
 ; at the target: hunting, and nothing here, it slows and wanders;
 ; searching, it pings (half a second on)
 hu_arrive
-    lda h_srch
-    beq ha_wander
+    ; tracking: where the fix was; it waits for the next
     lda h_state
-    bne ha_wander
-    ; (the search done: its wave spent; it pings, and searches on from
-    ; there)
-    lda #0
-    sta h_srch
-    sta h_ptimer+1
-    lda #30
-    sta h_ptimer
-    jmp hu_target
-ha_wander
+    cmp #3
+    bne ha_go
+    rts
+ha_go
+    ; roaming there, the chase finding nothing, an ambush given up: on to
+    ; the next screen
     lda #0
     sta h_state
     sta h_srch
     lda #N_WANDER
     sta h_n
-    jmp hu_target
+    jmp hn_move
 
 ; a sound at the world cell (h_t0, h_t1): the trig block's length of the
 ; straight line to the hunter. The sound goes round the rock, so it can't
@@ -725,6 +775,18 @@ hun_hear
     bcs hh_far
     jmp wave_start
 hh_far
+    ; too far to follow: a direction (the sound's screen), and roaming, it
+    ; heads that way now
+    ldx h_t1
+    ldy h_t0
+    lda wy_scr,x
+    clc
+    adc wx_sc,y
+    sta h_goal
+    lda h_state
+    bne hh_out
+    jmp hn_move
+hh_out
     rts
 
 ; the sub's sound: its world cell, heard from there
@@ -918,9 +980,11 @@ he_ay
     bcs he_hear
     jsr hun_spot
 he_hear
-    ; heard? (not already chasing)
+    ; heard? (not already chasing or tracking)
     lda h_state
     cmp #1
+    beq he_out
+    cmp #3
     beq he_out
     jsr hun_len
     lda h_len
@@ -932,26 +996,23 @@ he_hear
     lda #10
     sta s_event
 he_strike
-    lda #1
-    sta h_state
-    lda #N_STRIKE
-    sta h_n
-    lda w_id
-    sta h_heard
-    jmp wave_start
+    jmp hn_found
 he_out
     rts
 
-; its sonar: the sub's silence counted (the engine breaks it; a ping
-; breaks it in sonar.asm's far_ping); the sub silent long enough and the
-; hunter wandering, it pings a second later, then every HPING_T frames
+; its sonar, and the hunt by the engine.
+;
+; q_t counts the time since the sub last pinged (sonar.asm's far_ping
+; zeroes it; the engine doesn't). Roaming (state 0), the hunter pings as it
+; comes into a new screen, if the sub hasn't pinged for QUIET_T (and at
+; most HPING_T frames apart while it's quiet). Its ping in the sub's screen
+; finds the sub: it shows itself, and tracks it (state 3) by its engine:
+; while the stick's held it has a fix every TRACK_FIX frames (a wave from
+; the sub), slower than the sub (N_TRACK); the engine off LOST_T frames and
+; the trail's lost: it holds still and listens (state 4), and pings
+; LOST_PING frames on: the sub there, it tracks it again; not, it roams.
 hun_sonar
-    lda s_joy
-    beq hn_quiet
-    lda #0
-    sta q_t
-    beq hn_count
-hn_quiet
+    ; the time since the sub's last ping
     dec q_c
     bpl hn_count
     lda #7
@@ -962,34 +1023,67 @@ hn_quiet
     inc q_t
 hn_count
     lda h_state
-    bne hn_out
+    cmp #3
+    bne hn_n3
+    jmp hn_track
+hn_n3
+    cmp #4
+    bne hn_roam
+    ; listening: its ping when the timer's up
+    dec h_ptimer
+    bne hn_rts
+    lda #0
+    sta h_state
+    jmp hn_ping
+hn_rts
+    rts
+hn_roam
+    cmp #0
+    bne hn_rts
+    ; a new screen?
+    lda h_scr
+    cmp h_lastscr
+    beq hn_same
+    sta h_lastscr
+    ; (its visit, stamped)
+    tax
+    inc h_vc
+    lda h_vc
+    sta h_visit,x
     lda q_t
-    cmp #SILENT_T
-    bcs hn_silent
-    ; (not silent long enough yet: its first ping a second after it is; no
-    ; search)
-    lda #60
+    cmp #QUIET_T
+    bcc hn_same
+    ; (quiet: a ping, a moment after it comes in)
+    lda #20
     sta h_ptimer
     lda #0
     sta h_ptimer+1
-    lda h_srch
-    beq hn_nos
-    lda #0
-    sta h_srch
-    lda #N_WANDER
-    sta h_n
-hn_nos
-    rts
-hn_silent
-    lda h_ptimer
+hn_same
+    ; its ping: forced (the trail lost), or the sub quiet
+    lda h_force
     bne hn_tick
-    dec h_ptimer+1
+    lda q_t
+    cmp #QUIET_T
+    bcs hn_tick
+    ; (the sub pinging: no pings, and the timer held)
+    lda #<HPING_T
+    sta h_ptimer
+    lda #>HPING_T
+    sta h_ptimer+1
+    rts
 hn_tick
+    lda h_ptimer
+    bne hn_tk
+    dec h_ptimer+1
+hn_tk
     dec h_ptimer
     lda h_ptimer
     ora h_ptimer+1
     bne hn_out
     ; its ping
+hn_ping
+    lda #0
+    sta h_force
     lda #<HPING_T
     sta h_ptimer
     lda #>HPING_T
@@ -999,35 +1093,81 @@ hn_tick
     sta s_event
     lda h_scr
     cmp s_scr
-    bne hn_empty
+    beq hn_there
+    ; (nobody: roaming, it carries on; listening, it moves on now)
+    lda h_srch
+    bne hn_out
+    jmp hn_move
+hn_there
     ; the sub's screen: its rays light the walls round it, it shows itself,
-    ; and it has found the sub: the chase, down a wave from the sub
+    ; and it has found the sub: it tracks it
     lda h_x
     sta s_ox
     lda h_y
     sta s_oy
     jsr son_ping
     jsr hun_spot
-    jsr hun_len
-    lda #1
+    jmp hn_found
+hn_out
+    rts
+
+; found: it tracks the sub by its engine, from a fix now
+hn_found
+    lda #3
     sta h_state
-    lda #N_HUNT
+    lda #N_TRACK
     sta h_n
     lda #0
     sta h_mode
     sta h_srch
+    sta h_lost
+    sta h_fix
+    jmp hn_fix
+
+; tracking: a fix every TRACK_FIX frames while the engine runs; off too
+; long and the trail's lost
+hn_track
+    lda s_joy
+    beq hn_quiet
+    lda #0
+    sta h_lost
+    dec h_fix
+    bpl hn_tout
+hn_fix
+    lda #TRACK_FIX
+    sta h_fix
+    jsr hun_len
     lda w_id
     sta h_heard
     jmp wave_start
-hn_out
+hn_quiet
+    inc h_lost
+    lda h_lost
+    cmp #LOST_T
+    bcc hn_tout
+    ; lost: it holds still and listens, and pings soon
+    lda #4
+    sta h_state
+    lda #N_WANDER
+    sta h_n
+    lda #$FF
+    sta h_dir
+    lda #LOST_PING
+    sta h_ptimer
+    lda h_scr
+    sta h_lastscr
+hn_tout
     rts
-hn_empty
-    ; nobody: on to a random cell in a screen next to its own
+
+; on to the next screen: a random cell in a screen next to its own (toward
+; h_goal, the screen a far sound came from, if it has one; not straight
+; back, the first time round), its way there a search wave from the cell
+hn_move
     ldy h_wx
     lda wx_sc,y
     sta s_t0           ; its screen column
-    ldx #0
     lda h_wy
+    ldx #0
 hn_row
     cmp #ROWS
     bcc hn_rowd
@@ -1036,11 +1176,130 @@ hn_row
     bne hn_row
 hn_rowd
     stx s_t1           ; and row
+    ; toward a far sound
+    lda h_goal
+    cmp #$FF
+    beq hn_rand
+    cmp h_scr
+    bne hn_goal
+    lda #$FF           ; (there: the goal's done)
+    sta h_goal
+    bne hn_rand
+hn_goal
+    tax
+    lda scr_c,x
+    sec
+    sbc s_t0
+    sta s_t2           ; columns to go (signed)
+    lda scr_r,x
+    sec
+    sbc s_t1           ; rows to go
+    sta s_ray
+    ; the longer way first
+    lda s_t2
+    bpl hn_ga
+    eor #$FF
+    clc
+    adc #1
+hn_ga
+    sta s_cx
+    lda s_ray
+    bpl hn_gb
+    eor #$FF
+    clc
+    adc #1
+hn_gb
+    cmp s_cx
+    bcc hn_gcol
+    ; rows: down (2) or up (0)
+    lda s_ray
+    bmi hn_gup
+    lda #2
+    bne hn_gway
+hn_gup
+    lda #0
+    beq hn_gway
+hn_gcol
+    lda s_t2
+    bmi hn_gleft
+    lda #1
+    bne hn_gway
+hn_gleft
+    lda #3
+hn_gway
+    sta s_t2
+    lda #1             ; (back allowed: the goal says the way)
+    sta h_try
+    jmp hn_pass
+hn_rand
+    ; the neighbouring screen it saw longest ago (ties: the first of a
+    ; random turn round)
     lda MU_RND
     and #3
-    sta s_t2           ; a way to try first
-    lda #0
+    sta s_t2
+    lda #$FF
+    sta h_try          ; (the best way so far: none)
+    lda #4
+    sta s_ray
+hn_rw
+    lda s_t2
+    and #3
+    tax
+    lda s_t0
+    clc
+    adc ddx,x
+    cmp #WORLD_COLS
+    bcs hn_rnext
+    sta s_cx
+    lda s_t1
+    clc
+    adc ddy,x
+    cmp #WORLD_ROWS
+    bcs hn_rnext
+    tay
+    lda scr_row,y
+    clc
+    adc s_cx
+    tay
+    lda h_visit,y      ; its stamp: how long since (h_vc minus it)
+    sec
+    sbc h_vc
+    ; (older: a smaller stamp, so a more negative difference: compare as
+    ; "h_vc - stamp", larger is older)
+    eor #$FF
+    clc
+    adc #1
+    ldy h_try
+    cpy #$FF
+    beq hn_rbest
+    cmp s_cy
+    bcc hn_rnext
+    beq hn_rnext
+hn_rbest
+    sta s_cy           ; (the best age so far)
+    lda s_t2
+    and #3
     sta h_try
+hn_rnext
+    inc s_t2
+    dec s_ray
+    bne hn_rw
+    lda h_try
+    cmp #$FF
+    bne hn_rgo
+    rts
+hn_rgo
+    ; the best way: its screen
+    tax
+    lda s_t0
+    clc
+    adc ddx,x
+    sta s_cx
+    lda s_t1
+    clc
+    adc ddy,x
+    sta s_cy
+    jmp hn_pick
 hn_pass
     ldy #4
 hn_way
