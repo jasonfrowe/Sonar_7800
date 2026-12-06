@@ -23,7 +23,7 @@ and when you've been heard. See [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Why the math unit
 
-Each ping is about 32 rays turned out from the sub by the trig block, a
+Each ping is 64 rays turned out from the sub by the trig block, a
 divide for where each ray meets a wall, and a length for how late its echo
 comes back (a POKEY ping that lands later for distant walls). The hunters
 find you with atan2. The 7800 only draws dots and a few sprites; the
