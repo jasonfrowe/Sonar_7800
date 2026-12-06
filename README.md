@@ -13,9 +13,9 @@ echo. Every ping is a noise, and noises draw them in.
 grows. It runs in [js7800_astrocart](https://github.com/jasonfrowe/js7800_astrocart),
 an Atari 7800 emulator with the AstroCart's math unit.
 
-**Status:** prototype. Dive from the surface into a world of 6 x 4
-interconnected caves, find the 12 prizes and bring them back up before the
-air runs out. Button 1 pings: the ring lights the walls and shows the gold
+**Status:** prototype. Dive from the surface into a world of 10 x 10
+interconnected caves, find the 20 prizes and bring them back up before the
+air runs out (air pockets, hidden in the dark, refill it on the way). Button 1 pings: the ring lights the walls and shows the gold
 prizes, but a red sub hunting by sound hears it, and comes (chasing, or
 creeping in to wait in ambush). Not pinging, you'll be found by its own
 pings as it roams the caves; then it tracks your engine (the stick), so
@@ -69,6 +69,7 @@ branch has the math unit and its trig block.
 | `src/gen/world*.asm` | The world, made by `tools/cave.py`: the tables (bank 8), the screens (banks 1-7) |
 | `caves/world.txt` | The world, drawn as text: a grid of 40 x 23 screens |
 | `tools/makeworld.py` | A first draft of the world (seeded caves, a shaft from the surface, the prizes) |
+| `tools/pockets.py` | Places the air pockets in the world (all the water within reach of air) |
 | `tools/gfx.py` | The tiles (wall outlines at 4 brightness levels, a prize, the surface), the subs, the title's logo, drawn in code |
 | `tools/cave.py` | The world to its screens and tiles |
 | `tools/test_ping.sh`, `tools/emu/pingtest.lua` | Headless test: dive, ping, move, ping |

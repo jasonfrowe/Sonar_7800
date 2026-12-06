@@ -86,6 +86,7 @@ p_id     = $703C   ; [4] ($FF: none)
 p_step   = $7040   ; [4]
 s_air    = $707E   ; the air left (AIR_MAX full; 0: the dive's over)
 s_airc   = $707F   ; frames to the next unit of air used
+s_fill   = $70CB   ; 1 while an air pocket's filling the sub's air (its sound)
 s_surf   = $7090   ; 1 while the sub's at the surface (no air used)
 s_mp     = $FC     ; zero page (BASIC's w, x): a map row
 s_cp     = $FE     ; (y, z): the world's ROM
@@ -104,11 +105,12 @@ ACCX     = 5       ; the stick's push a frame (1/256ths): x (160ths)
 ACCY     = 10      ; and y (lines: twice as fine)
 FADE_OUT = 3       ; (a mask) level 1 lasts 3-4 passes: a pass is 46 frames
 PRIZE_T  = 100     ; frames a prize shows after the ring reaches it
-AIR_MAX  = 250     ; units of air, AIR_STEP frames each: 5 minutes (a big world)
-AIR_STEP = 72
+AIR_MAX  = 250     ; units of air, AIR_STEP frames each: 2.5 minutes (the
+AIR_STEP = 36      ; surface fills it at once, an air pocket a unit a frame)
 SH_PRIZE = 20      ; shapes
 SH_SURF  = 21
 SH_ROCK  = 22
+SH_AIR   = 23      ; an air pocket (water: lit and faded like the walls)
 TEXTBASE = menufont - tiles   ; the font's glyph 0, as a code (its glyph
                               ; N is ASCII N: alphachars ASCII)
 CH_0     = 48                 ; characters
@@ -376,6 +378,8 @@ son_solid
     beq ss_no
     cmp #SH_SURF
     beq ss_no
+    cmp #SH_AIR
+    beq ss_no
 ss_yes
     lda #1
     rts
@@ -622,6 +626,7 @@ sm_go
 sm_cellat
     lda #0
     sta s_surf
+    sta s_fill
     lda s_subx
     sta s_cx
     lda s_suby
@@ -632,7 +637,33 @@ sm_cellat
     cmp #SH_PRIZE
     beq sm_prize
     cmp #SH_SURF
+    beq sm_surface
+    cmp #SH_AIR
     bne sm_out
+    ; an air pocket: lit while the sub's in it, and the air back, a unit a
+    ; frame (about 4 seconds from empty)
+    dey                ; (its cells either side too)
+    ldx #3
+sm_plit
+    cpy #40
+    bcs sm_pnext
+    lda (s_mp),y
+    cmp #SH_AIR*4
+    bcc sm_pnext
+    ora #3
+    sta (s_mp),y
+sm_pnext
+    iny
+    dex
+    bne sm_plit
+    lda s_air
+    cmp #AIR_MAX
+    bcs sm_out
+    inc s_air
+    lda #1
+    sta s_fill
+    rts
+sm_surface
     lda #1
     sta s_surf
     ; (the surface: air)

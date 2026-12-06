@@ -319,7 +319,8 @@ st_next
 st_fade
     ; the fade: a row every other frame, levels 3 and 2 down by one; on
     ; every fourth pass level 1 too, to dark (s_t2: the lowest level that
-    ; dims this pass). The surface and the rock (codes 84 up) stay.
+    ; dims this pass). The surface and the rock (codes 84-91) stay; the air
+    ; pockets (92 up) fade like the walls.
     inc s_ftick
     lda s_ftick
     and #1
@@ -339,7 +340,10 @@ st_fcell
     lda (s_mp),y
     beq st_fnext
     cmp #SH_SURF*4
-    bcs st_fnext
+    bcc st_fdim
+    cmp #SH_AIR*4
+    bcc st_fnext
+st_fdim
     and #3
     cmp s_t2
     bcc st_fnext

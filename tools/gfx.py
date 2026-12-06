@@ -10,7 +10,8 @@ nothing installed.
               rock touching water only at a corner (top-right, bottom-right,
               bottom-left, top-left); 20 a prize (blank: prizes are
               sprites, gem.png); 21 the surface (always lit); 22 solid rock
-              or air (never drawn). Level 3 a thick
+              or air (never drawn); 23 an air pocket (air trapped under
+              the rock: a rippled line, bubbles over it). Level 3 a thick
               solid outline, 2 a dotted one, 1 a sparse speckle, 0 nothing.
   sub_r.png   the submarine, facing right (16x8): its bow rounded, the
               tower forward, the fins and the propeller at the stern
@@ -36,7 +37,7 @@ ROOT = Path(__file__).resolve().parent.parent
 GFX = ROOT / "src" / "gfx"
 
 T, R, B, L = 1, 2, 4, 8
-NSHAPES = 23          # 0 water, 1-15 sides, 16-19 inner corners, 20 a prize,
+NSHAPES = 24          # 0 water, 1-15 sides, 16-19 inner corners, 20 a prize,
                       # 21 the surface, 22 rock (blank)
 
 
@@ -118,6 +119,17 @@ def glyph(shape, level):
         px = {(x, 1 + (0 if x % 8 in (2, 3, 4) else 1 if x % 8 in (1, 5) else 2)) for x in range(8)}
     elif shape == 20:
         px = beacon(level)
+    elif shape == 23:
+        # an air pocket: the rippled line where the air meets the water,
+        # bubbles in the air above it
+        line = {(x, 5 + (x % 4 == 1) - (x % 4 == 3)) for x in range(8)}
+        bubbles = {(1, 1), (5, 2), (3, 3)}
+        if level == 3:
+            px = line | {(x, y + 1) for (x, y) in line} | bubbles
+        elif level == 2:
+            px = {p for p in line if p[0] % 2 == 0} | bubbles
+        else:
+            px = {p for p in line if p[0] % 4 == 0} | {(5, 2)}
     else:
         near, thick = outline(shape)
         if level == 3:

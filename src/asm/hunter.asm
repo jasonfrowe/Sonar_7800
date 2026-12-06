@@ -903,7 +903,10 @@ he_col
     lda (s_mp),y
     beq he_cnext
     cmp #SH_PRIZE*4
-    bcs he_cnext
+    bcc he_wall
+    cmp #SH_AIR*4      ; (an air pocket glows too)
+    bcc he_cnext
+he_wall
     sta s_t0
     ; level 2 in the middle 3 x 3, 1 round it
     lda #1

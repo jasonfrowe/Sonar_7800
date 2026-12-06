@@ -27,7 +27,7 @@ end
 local W = #rows[1]
 local COLS = W // SW
 local function at(x, y) return rows[y + 1]:sub(x + 1, x + 1) end
-local function wet(x, y) return x >= 0 and y >= 0 and x < W and y < #rows and at(x, y):match("[%.~PS]") ~= nil end
+local function wet(x, y) return x >= 0 and y >= 0 and x < W and y < #rows and at(x, y):match("[%.~PSA]") ~= nil end
 -- the start screen, and a row where water runs across its east edge
 local sx, sy
 for y = 0, #rows - 1 do for x = 0, W - 1 do if at(x, y) == "S" then sx, sy = x, y end end end
@@ -102,6 +102,11 @@ for y = (#rows // SH - 1) * SH + 2, #rows - 3 do
   end
 end
 local a0 = 0
+-- an air pocket (its middle cell), if the world has one
+local ax, ay
+for y = 0, #rows - 1 do for x = 0, W - 1 do
+  if not ax and at(x, y) == "A" then ax, ay = x + 1, y end
+end end
 emu.register_frame_done(function()
   f = f + 1
   local mm, held = m(), {}
@@ -222,6 +227,29 @@ emu.register_frame_done(function()
     end
     if dt == 400 then
       if not deepkey then check("the deep: the music down a fourth, every voice (at a bar line)", false) end
+      go(ax and "pocket" or "air2")
+    end
+  elseif step == "pocket" then
+    -- in an air pocket, short of air: it fills (a unit a frame), bubbling,
+    -- and the pocket shows
+    if dt == 1 then
+      mm:write_u8(0x27E2, (ay // SH) * COLS + ax // SW)
+      mm:write_u8(0x27C4, (ax % SW) * 4 + 2); mm:write_u8(0x27C6, (ay % SH) * 8 + 4)
+      for a = 0x27C7, 0x27CA do mm:write_u8(a, 0) end
+    end
+    if dt == 6 then mm:write_u8(0x707E, 40) end
+    if dt == 12 then
+      local c = mm:read_u8(0x2200 + (ay % SH) * 40 + ax % SW)
+      check(string.format("an air pocket shows while the sub's in it (tile %d)", c), c == 95)
+      check("its bubbles", mm:read_u8(0x70CB) == 1)
+    end
+    if dt == 100 then
+      local a1 = mm:read_u8(0x707E)
+      check(string.format("an air pocket fills the air (40 to %d in 1.5 s)", a1), a1 >= 120)
+      snap()
+    end
+    if dt == 400 then
+      check("full, the bubbles stop", mm:read_u8(0x707E) == 250 and mm:read_u8(0x70CB) == 0)
       go("air2")
     end
   elseif step == "air2" then

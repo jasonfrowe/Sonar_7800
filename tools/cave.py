@@ -4,7 +4,8 @@ cells, each cell its tile code at level 0 (tools/gfx.py):
 
   0 water, shape * 4 for rock by water (edge cells see the next screen's
   cells, so the outlines join up), 80 a prize, 87 the surface (always lit),
-  88 solid rock or air (never drawn).
+  88 solid rock or air (never drawn), 92 an air pocket (water: lit and
+  faded like the walls).
 
   src/gen/world.asm     (bank 1) the world's size, the start, the hunter's
                         start (the water farthest from the sub's, by the
@@ -27,7 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent
 GEN = ROOT / "src" / "gen"
 SW, SH = 40, 23
 T, R, B, L = 1, 2, 4, 8
-PRIZE, SURFACE, SOLID = 80, 87, 88
+PRIZE, SURFACE, SOLID, POCKET = 80, 87, 88, 92
 PER_BANK = 16384 // (SW * SH)      # 17
 BANKS = range(1, 7)                # 128K SuperGame + RAM: bank 7 the music, 8 fixed at $C000
 
@@ -43,15 +44,15 @@ def main():
     if H % SH or W % SW or not H:
         fail(f"{path}: {W} x {H} cells isn't a grid of {SW} x {SH} screens")
     for i, r in enumerate(rows):
-        if len(r) != W or set(r) - set("#.~ PS"):
-            fail(f"{path}: row {i} must be {W} of # . ~ (space) P S")
+        if len(r) != W or set(r) - set("#.~ PSA"):
+            fail(f"{path}: row {i} must be {W} of # . ~ (space) P S A")
     cols, nrows = W // SW, H // SH
     nscr = cols * nrows
     if nscr > PER_BANK * len(BANKS):
         fail(f"{nscr} screens: banks 1-6 hold {PER_BANK * len(BANKS)}")
 
     def wet(x, y):
-        return 0 <= x < W and 0 <= y < H and rows[y][x] in ".~PS"
+        return 0 <= x < W and 0 <= y < H and rows[y][x] in ".~PSA"
     code = [[0] * W for _ in range(H)]
     start, prizes = None, []
     for y in range(H):
@@ -64,6 +65,8 @@ def main():
                 prizes.append((x, y))
             elif c == "~":
                 code[y][x] = SURFACE
+            elif c == "A":
+                code[y][x] = POCKET
             elif c == " ":
                 code[y][x] = SOLID
             elif c == "#":
@@ -87,16 +90,16 @@ def main():
     # the sound's wave never runs off the world: no water on its border
     for x in range(W):
         for y in (0, H - 1):
-            if rows[y][x] in ".PS":
+            if rows[y][x] in ".PSA":
                 fail(f"water on the world's edge at ({x}, {y})")
     for y in range(H):
         for x in (0, W - 1):
-            if rows[y][x] in ".~PS":
+            if rows[y][x] in ".~PSA":
                 fail(f"water on the world's edge at ({x}, {y})")
     # the hunter's start: the water (not the surface) farthest from the sub's
     # start, by the way through (the hunter fits through any water)
     def swim(x, y):
-        return 0 <= x < W and 0 <= y < H and rows[y][x] in ".PS"
+        return 0 <= x < W and 0 <= y < H and rows[y][x] in ".PSA"
     dist = {start: 0}
     q = deque([start])
     while q:
@@ -167,7 +170,8 @@ def main():
     for b, lines in banks.items():
         (GEN / f"world{b}.asm").write_text("\n".join(lines) + "\n")
     used = sorted({BANKS[s // PER_BANK] for s in range(nscr)})
-    print(f"world: {cols} x {nrows} screens (banks {used[0]}-{used[-1]}), {len(prizes)} prizes, start {start}, "
+    pockets = sum(r.count("A") for r in rows) // 3
+    print(f"world: {cols} x {nrows} screens (banks {used[0]}-{used[-1]}), {len(prizes)} prizes, {pockets} air pockets, start {start}, "
           f"hunter {hunter} ({dist[hunter]} cells away)")
 
 

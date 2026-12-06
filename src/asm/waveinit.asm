@@ -138,6 +138,8 @@ wi_cell
     beq wi_water
     cmp #SH_SURF*4+3
     beq wi_water
+    cmp #SH_AIR*4
+    beq wi_water
     lda #W_ROCK
     bne wi_put
 wi_water
@@ -279,6 +281,8 @@ son_romread
     cmp #SH_PRIZE*4
     beq src_water
     cmp #SH_SURF*4+3
+    beq src_water
+    cmp #SH_AIR*4
     beq src_water
     lda #W_ROCK
     rts

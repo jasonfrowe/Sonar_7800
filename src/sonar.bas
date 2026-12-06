@@ -98,6 +98,7 @@
  dim hblipf = $706C
  dim honscr = $27FB
  dim sair = $707E
+ dim sfill = $70CB
  dim sscr = $27D8
  dim px = $7030
  dim py = $7034
@@ -631,6 +632,14 @@ sounds3
  if click = 0 then click = hlen / 2 : click = click + 6
  return
 sounds4
+ rem ** an air pocket filling the sub's air: bubbles (TIA 1, over the pip)
+ if !sfill then goto sounds4a
+ tmp = rand & 7
+ AUDC1 = 4 : AUDF1 = tmp + 6 : AUDV1 = 0
+ tmp = frm & 2
+ if tmp then AUDV1 = 7
+ return
+sounds4a
  rem ** the air low: a pip every half second (TIA 1, over the echo)
  if sair >= 40 then goto sounds5
  tmp = frm & 31
