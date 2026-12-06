@@ -136,6 +136,8 @@ N_WANDER = 20      ; frames a cell, wandering (24 lines a second)
 N_HUNT   = 7       ; the chase (a little slower than the sub)
 N_AMBUSH = 11      ; an ambush, creeping in
 N_STRIKE = 5       ; a strike: the engine heard close by
+ONSCR_MASK = 1     ; in the sub's screen, every other frame counts twice:
+                   ; half as fast again (0: twice as fast, 3: a quarter)
 AMBUSH_STOP = 6    ; cells short of the sound an ambush waits
 AMBUSH_T = 110     ; cell-times an ambush waits (about 20 seconds)
 ENGINE_HEAR = 7    ; cells: how near the engine is heard
@@ -275,6 +277,14 @@ son_hunt
     dec h_blipt
 sh_noblip
     inc h_prog
+    ; in the sub's screen, quicker: a frame in ONSCR_MASK+1 counts twice
+    lda h_onscr
+    beq sh_slow
+    lda s_ftick
+    and #ONSCR_MASK
+    bne sh_slow
+    inc h_prog
+sh_slow
     lda h_prog
     cmp h_n
     bcc hu_pos

@@ -170,6 +170,10 @@ tracking the engine, 4 listening.
   its ping found the sub, holds however far: the range is the engine's.)
 - **Listening.** Still for 3 seconds, then it pings: the sub there, it
   tracks it again; not, it roams on.
+- **In the sub's screen** it's half as fast again, whatever it's doing
+  (ONSCR_MASK: every other frame counts twice): tracking, 6 frames a cell,
+  about the sub's top speed; the chase faster than the sub. Out of the
+  screen you can outrun it; in it, it's on you.
 
 `tools/test_sweep.sh`: a dive with no input, and the hunter roams, pinging,
 and finds the sub, the air kept full so the time is the search's (6 x 4:
