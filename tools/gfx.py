@@ -8,12 +8,16 @@ nothing installed.
               cell's sides that face water (1 top, 2 right, 4 bottom, 8
               left), with rounded corners where two such sides meet; 16-19
               rock touching water only at a corner (top-right, bottom-right,
-              bottom-left, top-left); 20 a prize; 21 the surface (always
-              lit); 22 solid rock or air (never drawn). Level 3 a thick
+              bottom-left, top-left); 20 a prize (blank: prizes are
+              sprites, gem.png); 21 the surface (always lit); 22 solid rock
+              or air (never drawn). Level 3 a thick
               solid outline, 2 a dotted one, 1 a sparse speckle, 0 nothing.
-  sub_r.png   the submarine, facing right (16x8)
+  sub_r.png   the submarine, facing right (16x8): its bow rounded, the
+              tower forward, the fins and the propeller at the stern
   sub_l.png   and left
   hunter.png  the hunter, as a ping catches it (16x8)
+  gem.png     a prize, as a ping finds it (8x8, its own colour)
+  decoy.png   a decoy (8x8)
 """
 
 from __future__ import annotations
@@ -101,7 +105,7 @@ def beacon(level):
 
 def glyph(shape, level):
     g = [[0] * 8 for _ in range(8)]
-    if shape in (0, 22) or (level == 0 and shape != 21):
+    if shape in (0, 20, 22) or (level == 0 and shape != 21):
         return g
     if shape == 21:
         # the surface: a wave along the cell's top (any level: it's daylight)
@@ -125,14 +129,36 @@ def glyph(shape, level):
 
 
 SUB = [
-    "......##........",
-    ".....####.......",
-    "..############..",
-    ".##############.",
+    "........##......",
+    "........###.....",
+    "#..############.",
+    "##.#############",
     "################",
-    ".##############.",
-    "..############..",
+    "##.############.",
+    "#...##########..",
     "................",
+]
+
+GEM = [
+    "...##...",
+    "..####..",
+    ".##.###.",
+    "########",
+    ".######.",
+    "..####..",
+    "...##...",
+    "........",
+]
+
+DECOY = [
+    "........",
+    "..####..",
+    ".#....#.",
+    ".#.##.#.",
+    ".#.##.#.",
+    ".#....#.",
+    "..####..",
+    "........",
 ]
 
 
@@ -156,9 +182,9 @@ def main():
     sub = [[1 if c == "#" else 0 for c in r] for r in SUB]
     png(GFX / "sub_r.png", sub)
     png(GFX / "sub_l.png", [list(reversed(r)) for r in sub])
-    hunter = [[1 if c == "#" else 0 for c in r] for r in HUNTER]
-    png(GFX / "hunter.png", hunter)
-    print(f"gfx: {len(gl)} tiles, the sub, the hunter")
+    for name, art in (("hunter", HUNTER), ("gem", GEM), ("decoy", DECOY)):
+        png(GFX / f"{name}.png", [[1 if c == "#" else 0 for c in r] for r in art])
+    print(f"gfx: {len(gl)} tiles, the sub, the hunter, a gem, a decoy")
 
 
 if __name__ == "__main__":

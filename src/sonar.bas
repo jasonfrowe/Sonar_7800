@@ -9,7 +9,8 @@
  rem ** of screens; asm/sonar.asm has the screen's tile map, the sub, the
  rem ** ping ring, the fade and the status line; asm/wave.asm sound that
  rem ** travels through the water; asm/hunter.asm the hunter, far away at
- rem ** first, that hunts by sound. The music (asm/sound.asm, tools/music.py:
+ rem ** first, that hunts by sound, chasing noisily or lying in ambush;
+ rem ** asm/decoy.asm the decoys. The music (asm/sound.asm, tools/music.py:
  rem ** two POKEYs, or one) lives in bank 7: the theme, the dive (it builds
  rem ** as the sub goes deeper) and the hunt (it builds as the hunter closes
  rem ** in). The effects are the TIA's.
@@ -17,7 +18,8 @@
  rem ** 128K SuperGame with 16K of RAM at $4000 (the sound field: wave.asm).
  rem ** Banks 1-6 switched in at $8000: the world's screens (son_load and
  rem ** wave_init switch them in). Bank 7: the music and its player (the NMI
- rem ** switches it in to play a frame, and back). Bank 8, fixed at $C000:
+ rem ** switches it in to play a frame, and back), the hunter, the wave and
+ rem ** the decoys (asm/sonar.asm's far_ calls switch it in). Bank 8, fixed at $C000:
  rem ** all the code (it switches $8000 itself) and the graphics (where MARIA
  rem ** can always read them). Bank 1 starts the program: it goes straight
  rem ** to bank 8.
@@ -46,6 +48,9 @@
  dim dread = l
  dim sting = m
  dim won = n
+ dim fire2held = o
+ dim click = p
+ dim slot = q
 
  rem ** asm/sonar.asm's RAM (docs/DESIGN.md)
  dim cavemap = $2200
@@ -65,6 +70,16 @@
  dim hstate = $27ED
  dim hlen = $7019
  dim musmask = $7102
+ dim dleft = $7020
+ dim don = $7021
+ dim dscr = $7022
+ dim dx = $7023
+ dim dy = $7024
+ dim dflash = $7029
+ dim sscr = $27D8
+ dim px = $7030
+ dim py = $7034
+ dim pt = $7038
 
  rem =====================================================================
  rem ** Banks 1-6: the world's screens (tools/cave.py: 17 to a bank)
@@ -88,6 +103,9 @@
  inline sound.asm
  inline music.asm
  inline sfx.asm
+ inline wave.asm
+ inline hunter.asm
+ inline decoy.asm
 
  rem =====================================================================
  rem ** Bank 8 (fixed at $C000): the code and the graphics
@@ -100,6 +118,9 @@ start
  P0C2 = $C8
  P1C2 = $0E
  P2C2 = $34
+ rem ** P3: the prizes (gold), P4: the decoy (cyan)
+ P3C2 = $1C
+ P4C2 = $AC
 
  rem ** The math unit ($043F reads $A1) and its trig block ($042F, $A2)
  asm
@@ -148,7 +169,7 @@ titleloop
 game
  drawwait
  characterset tiles
- P1C2 = $1C
+ P1C2 = $0E
  clearscreen
  asm
  jsr son_init
@@ -161,7 +182,8 @@ end
  plotchars hudl 1 0 23 20
  plotchars hudr 1 80 23 20
  savescreen
- fireheld = 1 : pingv = 0 : echov = 0 : chirp = 0
+ fireheld = 1 : fire2held = 1 : click = 0
+ pingv = 0 : echov = 0 : chirp = 0
  gover = 0 : dread = 0 : sting = 0 : won = 0
  gosub music
 gameloop
@@ -177,14 +199,16 @@ gameloop
  asm
  jsr son_move
  jsr son_tick
- jsr wave_tick
- jsr son_hunt
+ jsr far_frame
 end
  if sevent then gosub event
  tmp = frm & 15
  if tmp = 0 && won = 0 then gosub music
  if !joy0fire1 then fireheld = 0
  if joy0fire1 && fireheld = 0 then fireheld = 1 : gosub ping
+ rem ** button 2: a decoy
+ if !joy0fire0 then fire2held = 0
+ if joy0fire0 && fire2held = 0 then fire2held = 1 : gosub drop
  gosub sounds
  rem ** the sub (its sprite's corner: 4 left of and 4 above its centre)
  tmp = subx - 4 : sy = suby - 4
@@ -196,6 +220,22 @@ end
  tmp = hblipx - 4 : sy = hblipy - 4
  plotsprite hunter 2 tmp sy
 drawn
+ rem ** the prizes the ring has reached (gold, flickering as they fade)
+ for slot = 0 to 3
+ if pt[slot] = 0 then goto drawp
+ tmp = frm & 2
+ if pt[slot] < 25 && tmp then goto drawp
+ tmp = px[slot] - 2 : sy = py[slot] - 4
+ plotsprite gem 3 tmp sy
+drawp
+ next
+ rem ** the decoy, in its screen: a dim blink, bright as it pings
+ if don = 0 || dscr <> sscr then goto drawd
+ tmp = frm & 16
+ if dflash = 0 && tmp then goto drawd
+ tmp = dx - 2 : sy = dy - 4
+ plotsprite decoy 4 tmp sy
+drawd
  drawscreen
  if switchreset then goto title
  goto gameloop
@@ -216,9 +256,14 @@ caught
 
 ping
  asm
- jsr son_ping
+ jsr far_ping
 end
  pingv = 12 : pingf = 5
+ return
+drop
+ asm
+ jsr far_drop
+end
  return
 
  rem ** the news: the status line, and a sound (1 a prize, 2 prizes
@@ -235,6 +280,9 @@ end
  if sevent = 3 then chirp = 120 : won = 1 : gosub musichome
  if sevent = 6 then dread = 90
  if sevent = 7 then sting = 40
+ if sevent = 8 then chirp = 6
+ if sevent = 9 && dscr = sscr then pingv = 6 : pingf = 3
+ if sevent = 10 then sting = 40 : dread = 60
  sevent = 0
  return
 evcaught
@@ -266,7 +314,7 @@ end
  return
 musichunt
  asm
- jsr hun_len
+ jsr far_len
  lda #MUS_HUNT
  jsr mus_call
 end
@@ -328,6 +376,15 @@ sounds2
  AUDC1 = 15 : AUDF1 = 31 : AUDV1 = tmp
  return
 sounds3
+ rem ** the chase: the hunter's clicks, faster as it nears (TIA 1, over
+ rem ** the echo)
+ if hstate <> 1 then goto sounds4
+ if click then click = click - 1
+ if click > 1 then goto sounds4
+ AUDC1 = 8 : AUDF1 = 1 : AUDV1 = 10
+ if click = 0 then click = hlen / 2 : click = click + 6
+ return
+sounds4
  if shits then echov = shits : echof = sdist / 8 : echof = echof + 12
  if echov > 6 then echov = 6
  AUDC1 = 12 : AUDF1 = echof : AUDV1 = echov
@@ -358,8 +415,7 @@ userinterrupt
 end
 
  inline sonar.asm
- inline wave.asm
- inline hunter.asm
+ inline waveinit.asm
  inline world.asm
 
  rem ** The graphics. The tiles first: a map's codes count from the start
@@ -370,3 +426,5 @@ end
  incgraphic gfx/sub_r.png 320A
  incgraphic gfx/sub_l.png 320A
  incgraphic gfx/hunter.png 320A
+ incgraphic gfx/gem.png 320A
+ incgraphic gfx/decoy.png 320A

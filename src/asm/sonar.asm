@@ -18,10 +18,14 @@
 ;   son_move    the sub: the stick (s_joy) pushes, the water drags, the
 ;               rock stops it; through a screen's edge to the next; picks
 ;               up prizes, returns them at the surface (s_event)
-;   son_ping    a ping: 64 rays leave the sub, turned by the trig block
+;   son_ping    a ping from (s_ox, s_oy): 64 rays, turned by the trig block,
+;               and when the ring will reach each prize on the screen (LEN)
 ;   son_tick    a frame: the rays step on (lighting what they reach, s_hits
 ;               the walls), and the fade dims a row every other frame
 ;   son_hud     the status line (row 23)
+;   hun_spot    the hunter caught in a ping or the engine's glow (the blip)
+;   far_...     calls into bank 7 (hunter.asm, wave.asm, decoy.asm): bank 7
+;               switched in, and back
 
 MAP      = $2200
 ROWS     = 23
@@ -73,6 +77,16 @@ s_got    = $27DE   ; [4] the prizes collected, a bit each
 s_warp   = $27E2   ; (for tests) a screen to load before the next move
                    ; ($FF: none)
 ss_wx    = $701B   ; (the cart's RAM) son_solid's world column
+s_ox     = $702A   ; a ping's origin (160ths, lines): the sub, or a decoy
+s_oy     = $702B
+; the prizes in the sub's screen not yet taken (up to 4): their places, how
+; long they show (frames), which prize, and the step of the ping's ring
+; that reaches them
+p_x      = $7030   ; [4]
+p_y      = $7034   ; [4]
+p_t      = $7038   ; [4]
+p_id     = $703C   ; [4] ($FF: none)
+p_step   = $7040   ; [4]
 s_mp     = $FC     ; zero page (BASIC's w, x): a map row
 s_cp     = $FE     ; (y, z): the world's ROM
 
@@ -87,6 +101,7 @@ STEP     = $0400   ; a ray's step: 4.0 lines
 ACCX     = 5       ; the stick's push a frame (1/256ths): x (160ths)
 ACCY     = 10      ; and y (lines: twice as fine)
 FADE_OUT = 3       ; (a mask) level 1 lasts 3-4 passes: a pass is 46 frames
+PRIZE_T  = 100     ; frames a prize shows after the ring reaches it
 SH_PRIZE = 20      ; shapes
 SH_SURF  = 21
 SH_ROCK  = 22
@@ -167,7 +182,7 @@ son_init
     jsr wave_init
     lda #START_SCR
     jsr son_load
-    jmp hun_init
+    jmp far_init
 
 ; screen A: its 920 bytes from the world's bank into the map (dark), the
 ; prizes already collected taken out, the ping stopped
@@ -233,6 +248,46 @@ sl_pnext
     lda #0
     sta s_ping
     sta s_fade
+    ; the prizes here, not yet taken: a slot each (up to 4), dark
+    ldy #3
+    lda #$FF
+sl_clr
+    sta p_id,y
+    dey
+    bpl sl_clr
+    lda #0
+    sta s_t2
+    ldx #NPRIZES-1
+sl_slot
+    lda prz_scr,x
+    cmp s_scr
+    bne sl_snext
+    jsr son_gotx
+    bne sl_snext
+    ldy s_t2
+    cpy #4
+    bcs sl_snext
+    txa
+    sta p_id,y
+    lda prz_cx,x
+    asl
+    asl
+    adc #2
+    sta p_x,y
+    lda prz_cy,x
+    asl
+    asl
+    asl
+    adc #4
+    sta p_y,y
+    lda #0
+    sta p_t,y
+    lda #$FF
+    sta p_step,y
+    inc s_t2
+sl_snext
+    dex
+    bpl sl_slot
     rts
 
 ; A = prize X's collected bit (Z clear if it's collected); X kept
@@ -538,6 +593,15 @@ sm_cellat
     beq sm_prize
     cmp #SH_SURF
     bne sm_out
+    ; (the surface: the decoys restocked)
+    lda d_left
+    cmp #DECOYS
+    beq sm_surf
+    lda #DECOYS
+    sta d_left
+    lda #4
+    sta s_event
+sm_surf
     lda s_held
     beq sm_out
     clc
@@ -580,6 +644,7 @@ smp_next
     bpl smp_find
     rts
 smp_found
+    stx s_t1
     txa
     lsr
     lsr
@@ -591,6 +656,19 @@ smp_found
     lda bitmask,x
     ora s_got,y
     sta s_got,y
+    ; (its slot goes: the prize is s_t1)
+    ldy #3
+smp_slot
+    lda p_id,y
+    cmp s_t1
+    bne smp_snext
+    lda #$FF
+    sta p_id,y
+    lda #0
+    sta p_t,y
+smp_snext
+    dey
+    bpl smp_slot
     inc s_held
     lda #1
     sta s_event
@@ -666,8 +744,11 @@ sm_bounce
     sta s_vxh,x
     rts
 
-; a ping: each ray's step is (STEP, 0) turned by its angle (ray i: i/64 of
-; a turn, plus a random turn for this ping); x is in 160ths, so XR / 2
+; a ping from (s_ox, s_oy): each ray's step is (STEP, 0) turned by its
+; angle (ray i: i/64 of a turn, plus a random turn for this ping); x is in
+; 160ths, so XR / 2. Then each prize in the screen: the trig block's length
+; of the way from the ping to it, in steps (4 lines), is the ring's step
+; that reaches it: it shows then, through rock or not
 son_ping
     lda #<STEP
     sta MU_X
@@ -701,13 +782,13 @@ sp_ray
     sta rdyl,x
     lda MU_Y+1
     sta rdyh,x
-    lda s_subxl
+    lda #$80
     sta rxl,x
-    lda s_subx
+    lda s_ox
     sta rxh,x
-    lda s_subyl
+    lda #$80
     sta ryl,x
-    lda s_suby
+    lda s_oy
     sta ryh,x
     inx
     cpx #NRAYS
@@ -716,18 +797,83 @@ sp_ray
     sta s_ping
     lda #0
     sta s_dist
-    ; can the hunter hear it?
-    jmp hun_hear
+    ; the prizes: when the ring reaches each
+    ldy #3
+sp_prize
+    lda p_id,y
+    cmp #$FF
+    beq sp_pnext
+    lda p_x,y          ; dx in lines: (160ths) * 2
+    sec
+    sbc s_ox
+    sta s_t0
+    lda #0
+    sbc #0
+    asl s_t0
+    rol
+    sta MU_X+1
+    lda s_t0
+    sta MU_X
+    lda p_y,y
+    sec
+    sbc s_oy
+    sta MU_Y
+    lda #0
+    sbc #0
+    sta MU_Y+1
+    lda MU_LEN+1
+    bne sp_far
+    lda MU_LEN
+    lsr
+    lsr
+    clc
+    adc #1
+    bne sp_step
+sp_far
+    lda #$FF
+sp_step
+    sta p_step,y
+sp_pnext
+    dey
+    bpl sp_prize
+    rts
 
 son_tick
     lda #0
     sta s_hits
+    ; the prizes' glints fade
+    ldy #3
+st_pt
+    lda p_t,y
+    beq st_ptn
+    sec
+    sbc #1
+    sta p_t,y
+st_ptn
+    dey
+    bpl st_pt
     lda s_ping
     bne st_go
     jmp st_fade
 st_go
     dec s_ping
     inc s_dist
+    ; the ring reaching a prize: it shows
+    ldy #3
+st_pr
+    lda p_id,y
+    cmp #$FF
+    beq st_prn
+    lda p_step,y
+    cmp s_dist
+    bne st_prn
+    lda #PRIZE_T
+    sta p_t,y
+    lda #8
+    sta s_event
+st_prn
+    dey
+    bpl st_pr
     ldx #0
 st_ray
     lda rxh,x
@@ -926,19 +1072,22 @@ sh_copy
     ldx #6
     jsr sh_num
     lda s_back
-    ldx #20
+    ldx #15
     jsr sh_num
     lda #NPRIZES
-    ldx #23
+    ldx #18
+    jsr sh_numl
+    lda d_left
+    ldx #29
     jsr sh_numl
     lda s_sx
     clc
     adc #TEXTBASE+CH_A
-    sta HUD+33
+    sta HUD+37
     lda s_sy
     clc
     adc #TEXTBASE+CH_1
-    sta HUD+34
+    sta HUD+38
     rts
 ; A (0-99) as two digits at HUD+X, HUD+X+1 (no leading zero)
 sh_num
@@ -969,6 +1118,55 @@ sh_numl
     sta HUD,x
     rts
 
+; the hunter caught in a ping or the engine's glow: the blip, where it is
+; now (s_event 7, the first time: a contact)
+hun_spot
+    lda h_x
+    sta h_blipx
+    lda h_y
+    sta h_blipy
+    lda #BLIP_T
+    sta h_blipt
+    lda h_seen
+    bne hsp_out
+    lda #1
+    sta h_seen
+    lda #7
+    sta s_event
+hsp_out
+    rts
+
+; calls into bank 7 (the hunter, the wave, the decoys)
+far_init
+    jsr mus_in
+    jsr hun_init
+    jsr dec_init
+    jmp mus_out
+far_frame
+    jsr mus_in
+    jsr son_hunt
+    jsr wave_tick
+    jsr dec_tick
+    jmp mus_out
+far_ping
+    ; the sub's ping: the rays from it, and its sound
+    lda s_subx
+    sta s_ox
+    lda s_suby
+    sta s_oy
+    jsr son_ping
+    jsr mus_in
+    jsr hun_hearsub
+    jmp mus_out
+far_len
+    jsr mus_in
+    jsr hun_len
+    jmp mus_out
+far_drop
+    jsr mus_in
+    jsr dec_drop
+    jmp mus_out
+
 ; the status line when the hunter has the sub
 son_caught
     ldx #39
@@ -981,8 +1179,8 @@ sca_l
     bpl sca_l
     rts
 
-; (HELD's digits at 6, RETURNED's at 20 and 23, the cave at 33)
-hud_text  .byte " HELD      RETURNED   /     CAVE        "
+; (HELD's digits at 6, HOME's at 15 and 18, DECOYS' at 29, the cave at 37)
+hud_text  .byte " HELD     HOME   /    DECOYS    CAVE    "
 hud_won   .byte "  ALL THE PRIZES ARE HOME. WELL DONE!   "
 hud_caught .byte " SOMETHING IN THE DARK FOUND YOU. FIRE  "
 bitmask   .byte 1,2,4,8,16,32,64,128

@@ -4,6 +4,9 @@
 -- and the sub onto it; a warp back and up to the surface to return it; and
 -- the prize stays gone; then every passage between screens, both ways:
 -- the sub crosses, keeps going (not stuck in the rock), and comes back.
+-- The prize test pings first: the ring reaching it shows it (its gem). The
+-- hunter is kept out of it all (in the rock at the world's corner: the
+-- stick held is the engine, and it would hear).
 -- Prints each check and "result <passed> <of>".
 -- RAM: the map $2200 (40 x 23), sub $27C4/$27C6, s_scr $27D8, s_held $27DB,
 -- s_back $27DC, s_warp $27E2.
@@ -38,6 +41,16 @@ end
 local px, py
 for y = 0, #rows - 1 do for x = 0, W - 1 do if at(x, y) == "P" and not px then px, py = x, y end end end
 local pscr = (py // SH) * COLS + px // SW
+-- open water near the prize (5-10 cells), in its screen, to ping from
+local nx, ny
+for d = 5, 10 do
+  for y = (py // SH) * SH + 1, (py // SH) * SH + SH - 2 do
+    for x = (px // SW) * SW + 3, (px // SW) * SW + SW - 4 do
+      if not nx and math.abs(x - px) + math.abs(y - py) == d and at(x, y) == "." and at(x - 1, y) == "." and at(x + 1, y) == "." then nx, ny = x, y end
+    end
+  end
+end
+local gem = false
 -- the surface, in the start screen
 local fx, fy
 for x = 0, W - 1 do if at(x, 1) == "~" and not fx then fx, fy = x + 4, 1 end end
@@ -79,6 +92,8 @@ emu.register_frame_done(function()
   local mm, held = m(), {}
   local dt = f - t0
   local function go(s) step = s; t0 = f end
+  -- (the hunter, out of the way)
+  if f > 240 then mm:write_u8(0x27E3, 0); mm:write_u8(0x27E4, 0); mm:write_u8(0x27E5, 0xFF); mm:write_u8(0x27ED, 0) end
   if step == "title" then
     if f >= 200 and f < 204 then held["P1 Button 1"] = true end
     if f == 260 then
@@ -97,18 +112,28 @@ emu.register_frame_done(function()
       snap(); go("prize")
     end
   elseif step == "prize" then
-    if dt == 2 then mm:write_u8(0x27E2, pscr) end
-    if dt == 6 then mm:write_u8(0x27C4, (px % SW) * 4 + 2); mm:write_u8(0x27C6, (py % SH) * 8 + 4) end
-    if dt == 12 then
+    if dt == 2 then
+      mm:write_u8(0x27E2, pscr)
+      mm:write_u8(0x27C4, (nx % SW) * 4 + 2); mm:write_u8(0x27C6, (ny % SH) * 8 + 4)
+      for a = 0x27C7, 0x27CA do mm:write_u8(a, 0) end
+    end
+    if dt >= 6 and dt < 10 then held["P1 Button 1"] = true end
+    if dt > 10 and dt < 100 and not gem then
+      for k = 0, 3 do if mm:read_u8(0x7038 + k) > 0 then gem = true end end
+      if gem then check("the ping's ring shows the prize (its gem)", true); snap() end
+    end
+    if dt == 100 and not gem then check("the ping's ring shows the prize (its gem)", false) end
+    if dt == 101 then mm:write_u8(0x27C4, (px % SW) * 4 + 2); mm:write_u8(0x27C6, (py % SH) * 8 + 4) end
+    if dt == 107 then
       check("a prize picked up", mm:read_u8(0x27DB) == 1)
       mm:write_u8(0x27E2, scr0)
     end
-    if dt == 16 then mm:write_u8(0x27C4, (fx % SW) * 4 + 2); mm:write_u8(0x27C6, fy * 8 + 4) end
-    if dt == 22 then
+    if dt == 111 then mm:write_u8(0x27C4, (fx % SW) * 4 + 2); mm:write_u8(0x27C6, fy * 8 + 4) end
+    if dt == 117 then
       check("returned at the surface", mm:read_u8(0x27DC) == 1 and mm:read_u8(0x27DB) == 0)
       snap(); mm:write_u8(0x27E2, pscr)
     end
-    if dt == 28 then
+    if dt == 123 then
       check("the prize stays gone", mm:read_u8(0x2200 + (py % SH) * 40 + px % SW) == 0)
       print(string.format("frame %d: %d passages between screens", f, #crossings))
       ci = 0; go("cross")

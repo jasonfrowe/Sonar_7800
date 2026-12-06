@@ -1,27 +1,38 @@
 ; Sonar: the hunter (docs/DESIGN.md). Blind; it hunts by sound.
 ;
 ; It lives in the whole world, not just the sub's screen: its position is a
-; world cell (h_wx, h_wy), and it swims a cell at a time, h_n frames a cell
-; (slow while it wanders, fast once it's heard the sub). The sound field
-; (wave.asm, the cart's RAM) tells it where it can swim (anything but rock).
+; world cell (h_wx, h_wy), and it swims a cell at a time, h_n frames a cell.
+; The sound field (wave.asm, the cart's RAM) tells it where it can swim
+; (anything but rock).
 ;
 ; It starts at the water farthest from the sub's start (tools/cave.py) and
 ; wanders between random cells, round the rock by the bug algorithm (head
 ; for the target; blocked, follow the wall with its right hand on it until
-; it's nearer than where it met the wall and the way on is open). A ping
-; starts a wave of sound at the sub (if the hunter's even in earshot as the
-; crow flies: the trig block's LEN). When a wave reaches the hunter's cell,
-; it has heard: it swims fast down the wave's distances to where the sound
-; came from, the shortest way. Finding nothing there, it wanders again.
-; The sub only sees it in a ping: a ray that crosses it leaves a blip
-; (h_blipx, h_blipy) for BLIP_T frames, where it was. On the sub's screen,
-; touching the sub is the end (s_event 5).
+; it's nearer than where it met the wall and the way on is open). A wave of
+; sound that reaches it (a ping, a decoy, the sub's engine close by) and it
+; has heard. Then, a coin toss (the math unit's RND):
+;   1 the chase: fast and noisy (sonar.bas clicks it, faster as it nears,
+;     and plays the hunt), down the wave's distances to where the sound came
+;     from, the shortest way; finding nothing, it wanders again;
+;   2 the ambush: silent, slower, down the wave, but it stops AMBUSH_STOP
+;     cells short and waits (AMBUSH_T); nothing comes, it wanders.
+; The sub's engine (the stick held: hun_engine) lights the walls right round
+; it and shows anything within a few cells, and a hunter near enough hears
+; it: it strikes (the chase, faster still; s_event 10 out of an ambush).
+; The sub only sees it in a ping or in the engine's glow: a blip
+; (h_blipx, h_blipy, hun_spot in sonar.asm) where it was. On the sub's
+; screen, touching the sub is the end (s_event 5).
+;
+; This file is bank 7's (with the music): it only uses the RAM and bank 8,
+; so it runs while bank 7 is switched in (sonar.asm's far_ calls).
 ;
 ;   hun_init    at the start of a dive
-;   son_hunt    a frame: swim, and the news (s_event 5 caught, 6 it came
-;               into the sub's screen)
-;   hun_hear    at a ping: a wave from the sub, if the hunter could hear it
-;   hun_spot    a ray reached it (s_event 7, the first time: a contact)
+;   son_hunt    a frame: swim, the engine, the news (s_event 5 caught, 6 it
+;               came into the sub's screen, 10 it struck)
+;   hun_hear    a sound at the world cell (h_t0, h_t1): a wave, if the hunter
+;               could hear it as the crow flies
+;   hun_len     the sub's world cell (h_t0, h_t1) and the straight line from
+;               the hunter to it (h_len)
 
 h_wx     = $27E3   ; its world cell
 h_wy     = $27E4
@@ -50,6 +61,8 @@ h_t1     = $27F9
 h_t2     = $7017   ; (the cart's RAM) hu_free's field byte
 h_wait   = $7018   ; frames a hunt has had no way down the wave
 h_len    = $7019   ; the straight line to the sub, in cells (hun_len)
+h_amb    = $701C   ; an ambush's cell-times waited
+h_eng    = $701D   ; frames to the engine's next glow
 h_dist   = $27FA   ; cells to the target (a walk: x + y)
 h_onscr  = $27FB   ; 1 while it's in the sub's screen
 h_dcx    = $27FC   ; the cell it's drawn in (for the rays)
@@ -59,7 +72,13 @@ h_q      = $27FF   ; ($FF: none)
 h_heard  = $7016   ; (the cart's RAM) the wave it heard last (w_id)
 
 N_WANDER = 20      ; frames a cell, wandering (24 lines a second)
-N_HUNT   = 7       ; and hunting (a little slower than the sub)
+N_HUNT   = 7       ; the chase (a little slower than the sub)
+N_AMBUSH = 11      ; an ambush, creeping in
+N_STRIKE = 5       ; a strike: the engine heard close by
+AMBUSH_STOP = 6    ; cells short of the sound an ambush waits
+AMBUSH_T = 110     ; cell-times an ambush waits (about 20 seconds)
+ENGINE_HEAR = 7    ; cells: how near the engine is heard
+ENGINE_T = 8       ; frames between the engine's glows
 HEAR     = 48      ; cells: how far a ping carries (by the way through)
 BLIP_T   = 60      ; frames a blip shows
 FOLLOW_MAX = 250   ; cells along a wall before it gives up on the target
@@ -83,6 +102,7 @@ hun_init
     sta h_seen
     sta h_onscr
     sta h_heard
+    sta h_eng
     lda #N_WANDER
     sta h_n
     jmp hu_target
@@ -170,6 +190,7 @@ ht_done
     rts
 
 son_hunt
+    jsr hun_engine
     lda h_blipt
     beq sh_noblip
     dec h_blipt
@@ -332,14 +353,36 @@ hu_choose
     bne hc_hunt
     lda w_id
     cmp h_heard
-    beq hc_wander
-    ; heard: hunt
+    bne hc_heard
+    jmp hc_wander
+hc_heard
+    ; heard: a coin toss, the chase or the ambush
     sta h_heard
+    lda #0
+    sta h_amb
+    lda MU_RND
+    and #1
+    bne hc_amb
     lda #1
     sta h_state
     lda #N_HUNT
     sta h_n
+    bne hc_hunt
+hc_amb
+    lda #2
+    sta h_state
+    lda #N_AMBUSH
+    sta h_n
 hc_hunt
+    ; an ambush near enough the sound waits
+    lda h_state
+    cmp #2
+    bne hc_hgo
+    lda h_dist
+    cmp #AMBUSH_STOP+1
+    bcs hc_hgo
+    jmp hc_wait
+hc_hgo
     ; down the wave: the way to a cell one nearer the sound
     lda #0
     sta h_wait
@@ -372,10 +415,12 @@ hc_dtake
     sta h_dir
     rts
 hc_nowave
-    ; no wave here: hunting, it waits a while (a new wave may be coming),
-    ; then gives up and wanders
+    ; no wave here: an ambush keeps waiting; the chase waits a while (a new
+    ; wave may be coming), then gives up and wanders
     lda h_state
     beq hc_wander
+    cmp #2
+    beq hc_wait
     lda #$FF
     sta h_dir
     inc h_wait
@@ -385,6 +430,15 @@ hc_nowave
     jsr hu_arrive
 hc_wout
     rts
+hc_wait
+    ; the ambush: still, silent; long enough, and it wanders off
+    lda #$FF
+    sta h_dir
+    inc h_amb
+    lda h_amb
+    cmp #AMBUSH_T
+    bcc hc_wout
+    jmp hu_arrive
 hc_wander
     ; the ways to the target and how far it is
     ldx #$FF
@@ -536,17 +590,37 @@ hu_arrive
     sta h_n
     jmp hu_target
 
-; a ping: the sub's world cell, and the trig block's length of the
+; a sound at the world cell (h_t0, h_t1): the trig block's length of the
 ; straight line to the hunter. The sound goes round the rock, so it can't
 ; carry farther than that: out of earshot even so, no wave
 hun_hear
-    jsr hun_len
-    lda h_len
+    lda h_t0
+    sec
+    sbc h_wx
+    sta MU_X
+    lda #0
+    sbc #0
+    sta MU_X+1
+    lda h_t1
+    sec
+    sbc h_wy
+    sta MU_Y
+    lda #0
+    sbc #0
+    sta MU_Y+1
+    lda MU_LEN+1
+    bne hh_far
+    lda MU_LEN
     cmp #HEAR
     bcs hh_far
     jmp wave_start
 hh_far
     rts
+
+; the sub's sound: its world cell, heard from there
+hun_hearsub
+    jsr hun_len
+    jmp hun_hear
 
 ; the sub's world cell (h_t0, h_t1), and h_len: the straight line from the
 ; hunter to it, in cells (the trig block's LEN; 255 for 255 and up)
@@ -592,21 +666,133 @@ hl_ok
     sta h_len
     rts
 
-; a ray crossed it: the blip, where it is now
-hun_spot
-    lda h_x
-    sta h_blipx
-    lda h_y
-    sta h_blipy
-    lda #BLIP_T
-    sta h_blipt
-    lda h_seen
-    bne hs_out
+; the sub's engine (the stick held), every ENGINE_T frames: the walls
+; round the sub glow (the 3 x 3 round it to level 2, the 5 x 5 to level 1),
+; the hunter shows if it's within a few cells, and a hunter near enough
+; hears it and strikes
+hun_engine
+    dec h_eng
+    bpl he_quiet
+    lda #ENGINE_T
+    sta h_eng
+    lda s_joy
+    bne he_glow
+he_quiet
+    rts
+he_glow
+    ; the glow: the sub's cell, and the cells round it
+    lda s_subx
+    lsr
+    lsr
+    sta s_cx
+    lda s_suby
+    lsr
+    lsr
+    lsr
+    sta s_cy
+    ldx #4
+he_row
+    stx s_t2
+    txa
+    clc
+    adc s_cy
+    sec
+    sbc #2
+    cmp #ROWS
+    bcs he_rnext
+    jsr son_rowptr
+    ldx #4
+he_col
+    stx s_t1
+    txa
+    clc
+    adc s_cx
+    sec
+    sbc #2
+    cmp #40
+    bcs he_cnext
+    tay
+    lda (s_mp),y
+    beq he_cnext
+    cmp #SH_PRIZE*4
+    bcs he_cnext
+    sta s_t0
+    ; level 2 in the middle 3 x 3, 1 round it
     lda #1
-    sta h_seen
-    lda #7
+    ldx s_t1
+    cpx #1
+    bcc he_lv
+    cpx #4
+    bcs he_lv
+    ldx s_t2
+    cpx #1
+    bcc he_lv
+    cpx #4
+    bcs he_lv
+    lda #2
+he_lv
+    sta s_ray
+    lda s_t0
+    and #3
+    cmp s_ray
+    bcs he_cnext
+    lda s_t0
+    and #$FC
+    ora s_ray
+    sta (s_mp),y
+he_cnext
+    ldx s_t1
+    dex
+    bpl he_col
+he_rnext
+    ldx s_t2
+    dex
+    bpl he_row
+    ; the hunter, if it's in the glow
+    lda h_onscr
+    beq he_hear
+    lda h_dcx
+    sec
+    sbc s_cx
+    bcs he_ax
+    eor #$FF
+    adc #1
+he_ax
+    cmp #4
+    bcs he_hear
+    lda h_dcy
+    sec
+    sbc s_cy
+    bcs he_ay
+    eor #$FF
+    adc #1
+he_ay
+    cmp #3
+    bcs he_hear
+    jsr hun_spot
+he_hear
+    ; heard? (not already chasing)
+    lda h_state
+    cmp #1
+    beq he_out
+    jsr hun_len
+    lda h_len
+    cmp #ENGINE_HEAR
+    bcs he_out
+    lda h_state
+    cmp #2
+    bne he_strike
+    lda #10
     sta s_event
-hs_out
+he_strike
+    lda #1
+    sta h_state
+    lda #N_STRIKE
+    sta h_n
+    lda w_id
+    sta h_heard
+    jmp wave_start
+he_out
     rts
 
 ddx      .byte 0,1,0,$FF
