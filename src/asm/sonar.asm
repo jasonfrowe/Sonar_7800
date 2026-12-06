@@ -20,7 +20,7 @@
 ;               up prizes, returns them at the surface (s_event)
 ;   (son_ping, son_tick, son_hud and the endings' lines: screen.asm, bank 7)
 ;   hun_spot    the hunter caught in a ping or the engine's glow (the blip)
-;   far_...     calls into bank 7 (hunter.asm, wave.asm, decoy.asm): bank 7
+;   far_...     calls into bank 7 (hunter.asm, decoy.asm): bank 7
 ;               switched in, and back
 
 MAP      = $2200
@@ -209,8 +209,6 @@ si_got
     sta s_subx
     lda g_y
     sta s_suby
-    lda #$FF           ; (a new window: son_load builds it)
-    sta f_wc
     lda g_scr
     jsr son_load
     jmp far_init
@@ -229,8 +227,6 @@ sl_div
 sl_divd
     sta s_sx
     stx s_sy
-    ; the sound field's window, round this screen (moved: rebuilt)
-    jsr wave_window
     lda #0
     sta s_t1           ; (the room: left, then right)
 sl_room
@@ -946,29 +942,21 @@ hun_spot
 hsp_out
     rts
 
-; calls into bank 7 (the hunter, the wave, the decoys)
+; calls into bank 7 (the hunter, the decoys)
 far_init
     jsr mus_in
     jsr hun_init
     jsr dec_init
     jmp mus_out
 far_frame
-    ; (the sound field's window being built: a few rows of it, here in bank
-    ; 8, which can switch the world's banks in)
-    lda w_state
-    cmp #3
-    bne ff_built
-    jsr wave_build
-ff_built
     jsr mus_in
     jsr son_tick
     jsr son_hunt
-    jsr wave_tick
     jsr dec_tick
     jmp mus_out
 far_ping
-    ; the sub's ping: the rays from it, the hunter a screen nearer, and its
-    ; sound (and the silence the hunter waits on, broken)
+    ; the sub's ping: the rays from it, and the hunter hears it (a screen
+    ; nearer, it hunts the sub's room; the silence it waits on, broken)
     lda #0
     sta q_t
     lda s_subx
@@ -977,7 +965,6 @@ far_ping
     sta s_oy
     jsr mus_in
     jsr son_ping
-    jsr hun_closer
     jsr hun_hearsub
     jmp mus_out
 far_hud

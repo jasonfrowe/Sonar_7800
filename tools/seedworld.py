@@ -2,7 +2,10 @@
 """A seed's cave as a world (caves/world.txt's characters), for the tests
 and a look; or a check of many seeds.
 
-  tools/seedworld.py SEED [OUT]   the cave of SEED (4 digits) to OUT (stdout)
+  tools/seedworld.py SEED [OUT [HUBS]]   the cave of SEED (4 digits) to OUT
+                                  (stdout); and to HUBS, each room's hub
+                                  and openings (for the tests: "room x y
+                                  mask", world cells)
   tools/seedworld.py --check N    N seeds: the rooms' outlines join up (their
                                   codes, each room on its own, as the
                                   whole world's), the sub reaches every
@@ -15,6 +18,7 @@ from __future__ import annotations
 import sys
 from collections import deque
 
+import navlib as nv
 import seedlib as sl
 
 
@@ -76,7 +80,17 @@ def main():
     if len(sys.argv) > 2 and sys.argv[1] == "--check":
         sys.exit(1 if check(int(sys.argv[2])) else 0)
     seed = sys.argv[1]
-    w = sl.world(sl.generate(digits(seed)))
+    cave = sl.generate(digits(seed))
+    w = sl.world(cave)
+    if len(sys.argv) > 3:
+        lines, memo = [], {}
+        for r, i in enumerate(cave["rmap"]):
+            mask, _, rows = cave["lib"][i]
+            if i not in memo:
+                memo[i] = nv.nav(rows, mask)[0]
+            hx, hy = sl.cell(r, memo[i])
+            lines.append(f"{r} {hx} {hy} {cave['mask'][r] & 15}")
+        open(sys.argv[3], "w").write("\n".join(lines) + "\n")
     text = "\n".join([f"; The cave of seed {seed.zfill(4)} (tools/seedworld.py)"] + w) + "\n"
     if len(sys.argv) > 2:
         open(sys.argv[2], "w").write(text)

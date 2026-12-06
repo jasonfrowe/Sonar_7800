@@ -9,6 +9,7 @@ ROOM_COLS = 20   ; the world, in rooms
 ROOM_ROWS = 10
 NROOMS = 202
 ROOM_META = 460   ; (a room's prize's place, then its air pocket's)
+ROOM_NAV = 464   ; (and its paths: tools/navlib.py)
 ENT_X = 9   ; the sub's start in the entrance room (cells)
 ENT_Y = 2
 NPRIZES = 40
@@ -18,10 +19,6 @@ DEAD_P = 230   ; (of 256) a dead end's chance of a second way out
 GEN_WARMUP = 32
 WORLD_W = 400   ; cells
 WORLD_H = 230
-FIELD_COLS = 4   ; the sound field's window, in screens
-FIELD_ROWS = 3
-FIELD_W = 160   ; and cells
-FIELD_H = 69
 
 ; each room: its address and the bank it's in (the value for $8000)
 rm_lo    .byte <room_0,<room_1,<room_2,<room_3,<room_4,<room_5,<room_6,<room_7,<room_8,<room_9,<room_10,<room_11,<room_12,<room_13,<room_14,<room_15,<room_16,<room_17,<room_18,<room_19
@@ -47,14 +44,14 @@ rm_hi    .byte >room_0,>room_1,>room_2,>room_3,>room_4,>room_5,>room_6,>room_7,>
          .byte >room_180,>room_181,>room_182,>room_183,>room_184,>room_185,>room_186,>room_187,>room_188,>room_189,>room_190,>room_191,>room_192,>room_193,>room_194,>room_195,>room_196,>room_197,>room_198,>room_199
          .byte >room_200,>room_201
 rm_bank  .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-         .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1
+         .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1
          .byte 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
-         .byte 1,1,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,2,2,2
+         .byte 1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,2,2,2,2,2
          .byte 2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2
-         .byte 2,2,2,2,2,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3
-         .byte 3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3
+         .byte 2,2,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3
+         .byte 3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,4,4,4,4
          .byte 4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4
-         .byte 4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,5,5,5,5,5
+         .byte 4,4,4,4,4,4,4,4,4,4,5,5,5,5,5,5,5,5,5,5
          .byte 5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5
          .byte 5,5
 
@@ -86,26 +83,6 @@ wy_l     .byte 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,0,1,2,
          .byte 16,17,18,19,20,21,22,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22
 row20_lo .byte <0,<20,<40,<60,<80,<100,<120,<140,<160,<180,<200,<220,<240,<260,<280,<300,<320,<340,<360,<380,<400,<420,<440
 row20_hi .byte >0,>20,>40,>60,>80,>100,>120,>140,>160,>180,>200,>220,>240,>260,>280,>300,>320,>340,>360,>380,>400,>420,>440
-; the sound field's rows (FIELD: asm/wave.asm; its window's), a few to a line (dasm's
-; lines are short)
-fld_lo   .byte <(FIELD+0),<(FIELD+160),<(FIELD+320),<(FIELD+480),<(FIELD+640),<(FIELD+800),<(FIELD+960),<(FIELD+1120)
-         .byte <(FIELD+1280),<(FIELD+1440),<(FIELD+1600),<(FIELD+1760),<(FIELD+1920),<(FIELD+2080),<(FIELD+2240),<(FIELD+2400)
-         .byte <(FIELD+2560),<(FIELD+2720),<(FIELD+2880),<(FIELD+3040),<(FIELD+3200),<(FIELD+3360),<(FIELD+3520),<(FIELD+3680)
-         .byte <(FIELD+3840),<(FIELD+4000),<(FIELD+4160),<(FIELD+4320),<(FIELD+4480),<(FIELD+4640),<(FIELD+4800),<(FIELD+4960)
-         .byte <(FIELD+5120),<(FIELD+5280),<(FIELD+5440),<(FIELD+5600),<(FIELD+5760),<(FIELD+5920),<(FIELD+6080),<(FIELD+6240)
-         .byte <(FIELD+6400),<(FIELD+6560),<(FIELD+6720),<(FIELD+6880),<(FIELD+7040),<(FIELD+7200),<(FIELD+7360),<(FIELD+7520)
-         .byte <(FIELD+7680),<(FIELD+7840),<(FIELD+8000),<(FIELD+8160),<(FIELD+8320),<(FIELD+8480),<(FIELD+8640),<(FIELD+8800)
-         .byte <(FIELD+8960),<(FIELD+9120),<(FIELD+9280),<(FIELD+9440),<(FIELD+9600),<(FIELD+9760),<(FIELD+9920),<(FIELD+10080)
-         .byte <(FIELD+10240),<(FIELD+10400),<(FIELD+10560),<(FIELD+10720),<(FIELD+10880)
-fld_hi   .byte >(FIELD+0),>(FIELD+160),>(FIELD+320),>(FIELD+480),>(FIELD+640),>(FIELD+800),>(FIELD+960),>(FIELD+1120)
-         .byte >(FIELD+1280),>(FIELD+1440),>(FIELD+1600),>(FIELD+1760),>(FIELD+1920),>(FIELD+2080),>(FIELD+2240),>(FIELD+2400)
-         .byte >(FIELD+2560),>(FIELD+2720),>(FIELD+2880),>(FIELD+3040),>(FIELD+3200),>(FIELD+3360),>(FIELD+3520),>(FIELD+3680)
-         .byte >(FIELD+3840),>(FIELD+4000),>(FIELD+4160),>(FIELD+4320),>(FIELD+4480),>(FIELD+4640),>(FIELD+4800),>(FIELD+4960)
-         .byte >(FIELD+5120),>(FIELD+5280),>(FIELD+5440),>(FIELD+5600),>(FIELD+5760),>(FIELD+5920),>(FIELD+6080),>(FIELD+6240)
-         .byte >(FIELD+6400),>(FIELD+6560),>(FIELD+6720),>(FIELD+6880),>(FIELD+7040),>(FIELD+7200),>(FIELD+7360),>(FIELD+7520)
-         .byte >(FIELD+7680),>(FIELD+7840),>(FIELD+8000),>(FIELD+8160),>(FIELD+8320),>(FIELD+8480),>(FIELD+8640),>(FIELD+8800)
-         .byte >(FIELD+8960),>(FIELD+9120),>(FIELD+9280),>(FIELD+9440),>(FIELD+9600),>(FIELD+9760),>(FIELD+9920),>(FIELD+10080)
-         .byte >(FIELD+10240),>(FIELD+10400),>(FIELD+10560),>(FIELD+10720),>(FIELD+10880)
 scr_x40  .byte <0,<40,<80,<120,<160,<200,<240,<280,<320,<360   ; a screen column's first world column
 scr_x40h .byte >0,>40,>80,>120,>160,>200,>240,>280,>320,>360
 scr_y23  .byte 0,23,46,69,92,115,138,161,184,207

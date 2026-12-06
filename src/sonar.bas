@@ -18,7 +18,7 @@
 
  rem ** 128K SuperGame with 16K of RAM at $4000 (the sound field: wave.asm).
  rem ** Banks 1-6 switched in at $8000: the room library (gen_world, son_load
- rem ** and wave_build switch them in). Bank 7: the music and its player (the NMI
+ rem ** and nav.asm switch them in). Bank 7: the music and its player (the NMI
  rem ** switches it in to play a frame, and back), the hunter, the wave and
  rem ** the decoys (asm/sonar.asm's far_ calls switch it in). Bank 8, fixed at $C000:
  rem ** all the code (it switches $8000 itself) and the graphics (where MARIA
@@ -127,7 +127,6 @@
  inline sound.asm
  inline music.asm
  inline sfx.asm
- inline wave.asm
  inline hunter.asm
  inline decoy.asm
  inline screen.asm
@@ -700,7 +699,7 @@ userinterrupt
 end
 
  inline sonar.asm
- inline waveinit.asm
+ inline nav.asm
  inline gen.asm
  inline world.asm
 

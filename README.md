@@ -17,10 +17,11 @@ an Atari 7800 emulator with the AstroCart's math unit.
 interconnected caves (a new cave each dive, or one of 10,000 chosen by
 number on the title), find the 40 prizes and bring them back up before the
 air runs out (air pockets, hidden in the dark, refill it on the way). Button 1 pings: the ring lights the walls and shows the gold
-prizes, but a red sub hunting by sound hears it, and comes (chasing, or
-creeping in to wait in ambush). Not pinging, you'll be found by its own
-pings as it roams the caves; then it tracks your engine (the stick), so
-drift silent to lose it. Button 2 drops a decoy that pings in your place.
+prizes, but a red sub prowling the caves hears it: each ping draws it a
+screen nearer, and it hunts your room; when it can get straight to you, it
+comes. Silent, you'll still be found by its patrols and its own pings.
+Button 2 drops a decoy that pings in your place (and destroys a hunter
+that reaches it).
 No weapons: just choices. The music builds as you go deeper and when
 you've been heard. See [docs/DESIGN.md](docs/DESIGN.md).
 
@@ -43,9 +44,9 @@ Needs [wasmtime](https://wasmtime.dev) (7800basic is vendored in
 tools/build.sh      # -> build/sonar.a78 (math unit header set)
 tools/test_ping.sh  # a bot pings in the cave, headless (the a7800 fork)
 tools/test_world.sh # through a passage, a prize picked up and returned
-tools/test_hunter.sh # the hunter: far, wandering, decoys, ambush, its sonar, caught
+tools/test_hunter.sh # the hunter: its paths, pulled by pings, decoys, its sonar, the chase, caught
 tools/test_sweep.sh  # no input: the hunter roams, pinging, and finds the sub
-tools/test_onscreen.sh # the hunter in the sub's screen, far round the rock: it gets there
+tools/test_silent.sh # the sub silent at the start, six caves: the hunter still finds it
 tools/seedworld.py 0427   # cave 0427 as text (--check N: N caves checked)
 tools/rooms.py      # a new room library, caves/rooms.txt (to edit by hand)
 tools/play.sh       # run it in the a7800 fork
@@ -59,10 +60,9 @@ branch has the math unit and its trig block.
 |---|---|
 | `src/sonar.bas` | The game (7800basic): the title, the main loop, the sounds |
 | `src/asm/sonar.asm` | The screen's tile map and loader, the sub, the ping's rays, the fade, the prizes, the status line |
-| `src/asm/wave.asm` | Sound that travels through the water: the sound field (the cart's RAM), the wave |
-| `src/asm/hunter.asm` | The hunter: swims the whole world, hears a wave, chases or lies in ambush; the engine's glow and noise |
+| `src/asm/hunter.asm` | The hunter, Pac-Man style: along its paths room to room, straight for the sub when it sees it; its sonar, the engine's glow |
+| `src/asm/nav.asm` | The world's cells from the rooms, the hunter's paths (each room's), the search over the rooms |
 | `src/asm/decoy.asm` | Decoys: dropped, they ping from where they lie, then come back aboard |
-| `src/asm/waveinit.asm` | The sound field's window round the sub (rebuilt from the cave's rooms) |
 | `src/asm/gen.asm` | The cave a seed makes: a maze of rooms, the prizes, the air pockets, the start |
 | `src/asm/screen.asm` | The ping's rays, a frame's work (the fade, the prizes, the air), the status line (bank 7) |
 | `src/asm/title.asm` | The title's ping ring, best dive and the cave's number (the stick chooses it) |
@@ -73,13 +73,14 @@ branch has the math unit and its trig block.
 | `src/gen/world*.asm` | The rooms, made by `tools/cave.py`: the tables (bank 8), the rooms (banks 1-6) |
 | `caves/rooms.txt` | The room library, drawn as text: 202 rooms of 20 x 23, by their openings |
 | `tools/rooms.py` | Makes the room library (seeded caves, the openings tunnelled through) |
+| `tools/navlib.py` | The hunter's paths through a room (its step rule, the hub, the waypoints, the lookouts) |
 | `tools/seedlib.py`, `tools/seedworld.py` | The cave a seed makes, as `gen.asm` makes it: for the tests, a look, and a check of many seeds |
 | `tools/gfx.py` | The tiles (wall outlines at 4 brightness levels, a prize, the surface), the subs, the title's logo, the status line's icons (in the font), drawn in code |
 | `tools/cave.py` | The room library to its tiles and tables |
 | `tools/test_ping.sh`, `tools/emu/pingtest.lua` | Headless test: dive, ping, move, ping |
 | `tools/test_world.sh`, `tools/emu/worldtest.lua` | Headless test: a prize picked up and returned; every passage between screens, both ways |
-| `tools/test_hunter.sh`, `tools/emu/huntertest.lua` | Headless test: the hunter starts far, wanders, follows a decoy, waits in ambush until the engine wakes it, catches; the music for each |
-| `tools/test_onscreen.sh`, `tools/emu/onscreentest.lua` | Headless test: the hunter in the sub's screen, at the water farthest from it by the way through, never gets stuck |
+| `tools/test_hunter.sh`, `tools/emu/huntertest.lua` | Headless test: the hunter on its paths, pulled by pings, drawn by a decoy, its sonar and bearing, the chase, back to its path, the catch; never in rock |
+| `tools/test_silent.sh`, `tools/emu/silenttest.lua` | Headless test: a silent sub at the start, six caves: caught, the hunter never in rock, never a jump |
 | `tools/test_sweep.sh`, `tools/emu/sweeptest.lua` | Headless test: a silent dive, and the hunter's sonar finds the sub |
 | `docs/DESIGN.md` | The design: the idea, open questions, the prototype |
 | `docs/MATHUNIT.md` | The AstroCart math unit (version 2), for reference |

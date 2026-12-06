@@ -243,6 +243,7 @@ gw_room
     stx g_cur
     lda g_map,x
     and #15
+    sta g_mask,x       ; (its openings, kept: the hunter's way, nav.asm)
     cpx g_c0
     bne gw_rany
     lsr
