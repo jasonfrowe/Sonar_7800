@@ -88,6 +88,7 @@
  dim tr = $7097
  dim tdx = $70A0
  dim tdy = $70B0
+ dim tline = $70C0
  dim dleft = $7050
  dim don = $7051
  dim dscr = $7054
@@ -161,7 +162,7 @@ end
  lda #MUS_TITLE
  jsr mus_call
 end
- fireheld = 1 : tr = 0 : gtimer = 0 : chirp = 0 : pingv = 0
+ fireheld = 1 : tr = 0 : gtimer = 0 : chirp = 0 : pingv = 0 : tline = 0
 titleloop
  restorescreen
  frm = frm + 1
@@ -194,8 +195,10 @@ tsub
  if chirp < 20 && tmp then goto tline
  plotsprite hunter_l 2 100 116
 tline
- rem ** the line that turns, every 2 seconds or so
- tmp = frm / 128 : tmp = tmp & 3
+ rem ** the line that turns, every 2 seconds or so (frm is a byte: its
+ rem ** own count, a step every 128 frames)
+ tmp = frm & 127 : if tmp = 0 then tline = tline + 1
+ tmp = tline & 3
  if tmp = 0 then jj = frm & 32 : if jj then plotchars 'PRESS FIRE TO DIVE' 0 44 20
  if tmp = 1 then plotchars 'FIND THE PRIZES, BRING THEM UP' 1 20 20
  if tmp = 2 then plotchars 'BUTTON 1: PING   BUTTON 2: DECOY' 1 16 20
