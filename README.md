@@ -14,13 +14,12 @@ grows. It runs in [js7800_astrocart](https://github.com/jasonfrowe/js7800_astroc
 an Atari 7800 emulator with the AstroCart's math unit.
 
 **Status:** prototype. Dive from the surface into a world of 4 x 3
-interconnected caves, find the 8 prizes and bring them back up. Steer with
-the stick; button 1 pings. The ring of rays lights the walls as it reaches
-them, and they fade back to dark within a few seconds: keep pinging, but
-something far off in the dark hunts by sound, and the sound travels
-through the water to it, round the rock. The music builds as you go deeper,
-and changes when you've been heard. Next: decoys to fool the hunter. See
-[docs/DESIGN.md](docs/DESIGN.md) for the decisions and the plan.
+interconnected caves, find the 8 prizes and bring them back up. The stick
+runs the engine (it lights the walls right round you, and it's heard);
+button 1 pings (the ring lights the walls and shows the gold prizes, and
+it's heard farther); button 2 drops a decoy. Something hunts by sound,
+chasing noisily or lying in ambush, and the music builds as you go deeper
+and when you've been heard. See [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Why the math unit
 
@@ -55,7 +54,9 @@ branch has the math unit and its trig block.
 | `src/sonar.bas` | The game (7800basic): the title, the main loop, the sounds |
 | `src/asm/sonar.asm` | The screen's tile map and loader, the sub, the ping's rays, the fade, the prizes, the status line |
 | `src/asm/wave.asm` | Sound that travels through the water: the sound field (the cart's RAM), the wave |
-| `src/asm/hunter.asm` | The hunter: swims the whole world, hears a wave, follows it to the sub, shows in a ping |
+| `src/asm/hunter.asm` | The hunter: swims the whole world, hears a wave, chases or lies in ambush; the engine's glow and noise |
+| `src/asm/decoy.asm` | Decoys: dropped, they ping from where they lie |
+| `src/asm/waveinit.asm` | The sound field's start (from the world's banks) |
 | `src/asm/sound.asm` | The POKEY music player (from Man Yells at Cloud and Cosmic Arc II), in bank 7 |
 | `src/gen/music.asm` | The songs, made by `tools/music.py` (`tools/musicgen`): the theme, the dive, the hunt |
 | `tools/a78header.py` | Finishes the header: the math unit, two POKEYs |
@@ -67,7 +68,7 @@ branch has the math unit and its trig block.
 | `tools/cave.py` | The world to its screens and tiles |
 | `tools/test_ping.sh`, `tools/emu/pingtest.lua` | Headless test: dive, ping, move, ping |
 | `tools/test_world.sh`, `tools/emu/worldtest.lua` | Headless test: a prize picked up and returned; every passage between screens, both ways |
-| `tools/test_hunter.sh`, `tools/emu/huntertest.lua` | Headless test: the hunter starts far, wanders, hears a ping nearby, shows, catches; the music for each |
+| `tools/test_hunter.sh`, `tools/emu/huntertest.lua` | Headless test: the hunter starts far, wanders, follows a decoy, waits in ambush until the engine wakes it, catches; the music for each |
 | `docs/DESIGN.md` | The design: the idea, open questions, the prototype |
 | `docs/MATHUNIT.md` | The AstroCart math unit (version 2), for reference |
 | `tools/build.sh`, `tools/play.sh` | Build and run |

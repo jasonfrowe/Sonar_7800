@@ -21,8 +21,10 @@ black. The sound does most of the work, which plays to POKEY.
 | **What a ping costs** | Noise: hunters head for where you last pinged. No cooldown or meter. |
 | **What stays on screen** | Nothing for long: a lit wall is bright for about a second, dotted for another, then a faint trace for a few seconds, then dark again. You have to keep pinging (and keep being heard). Anything that moves is only seen in a fresh ping. |
 | **Passive sonar** | Hold button 2 to listen: the bearings of nearby noises, without making one. |
-| **The hunter** | Blind, hunts by sound: slow while searching, fast once it hears you. |
-| **Countermeasures** | When the hunters come: decoys (a noise that isn't you), and other things the sub can drop or fire, so being heard isn't always the end. |
+| **The hunter** | Blind, hunts by sound: slow while searching. Hearing you, it either chases, fast and noisy (you hear its clicks, and the hunt's music), or lies in ambush, silent, a few cells short of where you were. |
+| **The engine** | Holding the stick runs the engine: the walls right round the sub glow, and anything within a few cells shows; but a hunter that near hears it, and strikes. Let go and you drift silent, and blind. |
+| **Prizes** | Gold gems: a ping's ring always shows the prizes it reaches, through rock or not. |
+| **Countermeasures** | Decoys (button 2): dropped where the sub is, they ping four times, lighting the walls round them and drawing the hunter. Three a dive, restocked at the surface. More to come. |
 | **The world** | Interconnected caves, a screen each, joined where the water reaches a screen's edge: a big world to explore (flip-screen). Hand-made, drawn as text. |
 | **Cartridge** | 128K SuperGame with 16K of RAM at $4000 (the AstroCart does SuperGame with RAM up to 512K) and two POKEYs ($0450, $0440; the music plays on one too): the RAM is the sound field; banks 1-6 the world's screens ($8000, switched); bank 7 the music and its player; bank 8 the code and the graphics ($C000, fixed). |
 | **Music** | A theme on the title; one dive song whose voices open as the sub goes deeper; a hunt song once the hunter has heard the sub, its voices opening as the hunter closes in. |
@@ -56,8 +58,14 @@ on the way in. Row 23 is the status line: held, returned, the cave.
 **Wall tiles follow the rock.** Each rock cell next to water gets an
 outline on its sides that face water, with rounded corners where two such
 sides meet (and a small corner for rock that only touches water
-diagonally): 19 shapes. Then a prize (a diamond), the surface (a wave,
-always lit: it's daylight) and solid rock (never drawn).
+diagonally): 19 shapes. Then a prize (blank: prizes are sprites), the
+surface (a wave, always lit: it's daylight) and solid rock (never drawn).
+
+**Prizes are sprites, in gold** (a map row is one colour; a sprite has its
+own). Entering a screen gives each prize there not yet taken a slot (up to
+4). A ping works out, with the trig block's LEN, how far from it each prize
+is, in the ring's steps; when the ring gets there the gem shows for PRIZE_T
+frames, through rock or not, with a ting.
 
 **Brightness is dot density.** 320A has one colour per object, and a map
 row is one object, so a cell's brightness is its tile: 3 a thick solid
@@ -109,7 +117,21 @@ tested, the side it's moving toward, so it can always back away from a
 wall. `tools/test_world.sh` crosses every passage between screens, both
 ways.
 
-**Decoys** (to come) start their own waves, somewhere else.
+**How it hunts.** A wave reaching it (a ping, a decoy, the engine) and a
+coin toss (the math unit's RND): the chase, fast down the wave to the
+sound, clicking (sonar.bas: faster as it nears) with the hunt's music; or
+the ambush, creeping down the wave, silent (the dive's music plays on),
+stopping 6 cells short to wait about 20 seconds. The engine (the stick
+held) lights the walls round the sub (the 3 x 3 cells to level 2, the 5 x 5
+to 1) and shows the hunter within a few cells; a hunter within 7 cells (as
+the crow flies) hears it and strikes, fast, out of an ambush with a sting.
+Drifting (the stick let go) is silent, and dark.
+
+**Decoys** (`asm/decoy.asm`): button 2 drops one where the sub is (one at a
+time, three a dive, restocked at the surface). 45 frames on it pings, four
+times, 90 frames apart: the rays go out from it (son_ping takes its origin,
+s_ox and s_oy), lighting the walls round it, and the sound goes out from it
+as a wave, so the hunter goes after it.
 
 ## Music
 
@@ -156,8 +178,9 @@ cheap, and it grows with the world: more depth bands, the same song.
    screens (most cells are water or solid rock) on the way to 100 screens.
 3. **Something hunting** *(started)*: the hunter far away, wandering,
    drawn by pings it hears, seen only in a ping, the end if it reaches you.
-   Sound travels through the water, and the hunter follows it. Next: the
-   countermeasures: decoys first (a noise somewhere else), then others.
+   Sound travels through the water, and the hunter follows it; the chase
+   or the ambush; the engine's glow and noise; decoys. Next: more
+   countermeasures, more hunters.
 4. **Feel** *(to revisit)*: the fade's and the ring's speeds, the sub's
    handling, the hunter's hearing; passive listening.
 5. **The game** *(to revisit)*: the world's caves, more creatures that hunt
@@ -168,7 +191,9 @@ cheap, and it grows with the world: more depth bands, the same song.
    (already publishing).
 
 **Room, later.** Bank 8 holds the code, 7800basic's runtime and the
-graphics, with about 2.1K left; bank 7 the music, 12K left. More
+graphics, with about 3K left; bank 7 the music, the hunter, the wave's
+spreading and the decoys (they run from there: sonar.asm's `far_` calls),
+10K left. More
 creatures will need room: data can go in banks 1-6 and be copied or
 switched in, code can run from a switched bank the way the music does; a
 256K or 512K cart (with RAM) gives more banks. The sound
@@ -189,4 +214,6 @@ screens' worth more) it becomes a window round the sub.
 | `$4000-$6B1F` | the sound field (a byte a world cell: 160 x 69) |
 | `$6C00-$6FFF` | the wave's queue (512 cells, a ring) |
 | `$7000-$701B` | the wave's state, the hunter's, the music's bank switch, son_solid's |
+| `$7019-$702B` | the hunter's ambush and engine, decoys, a ping's origin |
+| `$7030-$7043` | the prizes in the sub's screen (gems: places, timers, ids, ring steps) |
 | `$7100-$7183` | the music player |

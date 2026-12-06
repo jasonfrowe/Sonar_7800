@@ -5,15 +5,19 @@
   "tagline": "Dive into the dark, find the prizes, bring them to the surface: every ping lights the walls. An Atari 7800 game for the AstroCart (in development)",
   "rom": "build/sonar.a78",
   "build": "tools/build.sh",
-  "ready": "Press Z to dive in, then Z to ping. Click or press a key for sound.",
+  "ready": "Press Z to dive in. Z pings, X drops a decoy. Click or press a key for sound.",
   "controls": [
     [
-      "Steer the sub",
+      "Steer the sub (the engine: heard, and it lights the walls close by)",
       "[↑] [↓] [←] [→]"
     ],
     [
       "Ping",
       "[Z]"
+    ],
+    [
+      "Drop a decoy",
+      "[X]"
     ],
     [
       "Return prizes",
@@ -27,7 +31,7 @@
   "about": [
     "A small submarine in pitch-black underwater caves. The map is invisible: press fire and a sonar ping casts rays outward, and the walls they hit glow for a moment and fade. Dive from the surface, find the prizes hidden through the caves, and bring them back up.",
     "Built for the AstroCart: its math unit turns each ping's rays, its RAM carries the sound through the water to whatever is listening, and its two POKEY chips play music that builds as you go deeper, and changes when you've been heard.",
-    "A prototype: 4 x 3 caves and 8 prizes. Next comes something hunting in the dark, and decoys to fool it. This page follows the repository's main branch; <a href=\"https://github.com/jasonfrowe/Sonar_7800/blob/main/docs/DESIGN.md\">the design</a> says where it's going."
+    "A prototype: 4 x 3 caves and 8 prizes, one hunter that chases or lies in ambush, and decoys to fool it. This page follows the repository's main branch; <a href=\"https://github.com/jasonfrowe/Sonar_7800/blob/main/docs/DESIGN.md\">the design</a> says where it's going."
   ],
   "repo": "https://github.com/jasonfrowe/Sonar_7800",
   "image": "docs/sonar_title.png"
