@@ -4,7 +4,7 @@
 -- it comes into each, and finds the sub (its ping in the sub's screen: it
 -- tracks the sub) within 5 minutes (how long it takes, against the air, is
 -- the balance). Only the air is poked (kept full, so the dive doesn't end
--- first: the time to find the sub, against the air's 2.5 minutes, is
+-- first: the time to find the sub, against the air's 10 minutes, is
 -- printed). Prints each ping
 -- and "result <pings> <screens searched> <found: 1/0> <seconds>".
 -- RAM: h_pings $7073, h_scr $27F3, h_state $27ED, gover (BASIC's k) $F0.

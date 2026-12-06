@@ -26,7 +26,7 @@ black. The sound does most of the work, which plays to POKEY.
 | **The engine** | Holding the stick runs the engine: the walls right round the sub glow, and anything within a few cells shows; but a hunter that near hears it, and strikes. Let go and you drift silent, and blind. |
 | **Prizes** | Gold gems: a ping's ring always shows the prizes it reaches, through rock or not, and the engine's glow shows the ones close by. |
 | **The hunter, seen** | A red sub, facing the way it swims: a ping's ring always shows it (in the sub's screen), and within a few cells it's always seen, the blip following it. |
-| **Air** | 2.5 minutes of it, refilled at the surface or in an air pocket (air trapped under the rock, deep in the caves: found by pinging, like the walls); out of air, the dive's over. An 8-block gauge on the status line, and a pip when it's low. Not pinging keeps you safe from the hunter, so the challenge is finding air. |
+| **Air** | 10 minutes of it, refilled at the surface or in an air pocket (air trapped under the rock, deep in the caves: found by pinging, like the walls); out of air, the dive's over. An 8-block gauge on the status line, and a pip when it's low. Not pinging keeps you safe from the hunter, so the challenge is finding air. |
 | **Countermeasures** | Decoys (button 2): three for the whole dive. Each pings for about 10 seconds where it was dropped (in its screen, whether the sub's there or not), lighting the walls round it and drawing the hunter. A hunter that reaches one is destroyed, and comes back far away (the screen farthest from the sub). More to come. |
 | **Where it is** | The hunter's ping from another screen shows its bearing: two red dots by the sub, pointing the way (the trig block's ANG, then a turn of (R, 0)), for a second and a half. |
 | **Endings** | Caught, or out of air: the dive is over (the reason, the prizes brought home). All the prizes home: the theme, and the caves are quiet again. Fire: the title. |
@@ -175,15 +175,16 @@ tracking the engine, 4 listening.
 and finds the sub, the air kept full so the time is the search's (6 x 4:
 172 seconds, 11 screens; 10 x 10: 578 seconds, 37 screens, 148 pings).
 
-**Air.** AIR_MAX (250) units, one every 36 frames: 2.5 minutes. The surface
+**Air.** AIR_MAX (250) units, one every 144 frames: 10 minutes (room to ping,
+get lost and find the way back). The surface
 fills it at once; out of air (s_event 13) the dive is over.
 
 **Air pockets** (tile shape 23, `A` in the world, three cells along a
 ceiling). Water to the sub and the sound, but lit like the walls: a ping's
 rays and the engine's glow show them (a rippled line, bubbles over it), and
 they fade in the dark. In one, the sub's air comes back a unit a frame
-(about 4 seconds from empty; s_fill: bubbles on TIA 1), and the pocket
-shows. `tools/pockets.py` places them: until all the water is within 130
+(about 4 seconds from empty; s_fill: bubbles on TIA 1), the gauge
+redrawn every 8 units, and the pocket shows. `tools/pockets.py` places them: until all the water is within 130
 cells of air (a pocket or the surface) by the way through, the water
 farthest from any gets a pocket at the ceiling nearest it (16 in the 10 x
 10 world). The status line shows 8

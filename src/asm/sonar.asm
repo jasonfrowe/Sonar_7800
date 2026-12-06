@@ -105,8 +105,8 @@ ACCX     = 5       ; the stick's push a frame (1/256ths): x (160ths)
 ACCY     = 10      ; and y (lines: twice as fine)
 FADE_OUT = 3       ; (a mask) level 1 lasts 3-4 passes: a pass is 46 frames
 PRIZE_T  = 100     ; frames a prize shows after the ring reaches it
-AIR_MAX  = 250     ; units of air, AIR_STEP frames each: 2.5 minutes (the
-AIR_STEP = 36      ; surface fills it at once, an air pocket a unit a frame)
+AIR_MAX  = 250     ; units of air, AIR_STEP frames each: 10 minutes (the
+AIR_STEP = 144     ; surface fills it at once, an air pocket a unit a frame)
 SH_PRIZE = 20      ; shapes
 SH_SURF  = 21
 SH_ROCK  = 22
@@ -662,6 +662,18 @@ sm_pnext
     inc s_air
     lda #1
     sta s_fill
+    ; (the status line every 8 units, and at full)
+    lda s_air
+    cmp #AIR_MAX
+    beq sm_pshow
+    and #7
+    bne sm_pout
+sm_pshow
+    lda s_event
+    bne sm_pout
+    lda #4
+    sta s_event
+sm_pout
     rts
 sm_surface
     lda #1

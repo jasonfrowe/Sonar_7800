@@ -237,7 +237,8 @@ emu.register_frame_done(function()
       mm:write_u8(0x27C4, (ax % SW) * 4 + 2); mm:write_u8(0x27C6, (ay % SH) * 8 + 4)
       for a = 0x27C7, 0x27CA do mm:write_u8(a, 0) end
     end
-    if dt == 6 then mm:write_u8(0x707E, 40) end
+    if dt == 6 then mm:write_u8(0x707E, 40); mm:write_u8(0x27DD, 4) end
+    if dt == 9 then g0 = mm:read_u8(0x2598 + 39) end
     if dt == 12 then
       local c = mm:read_u8(0x2200 + (ay % SH) * 40 + ax % SW)
       check(string.format("an air pocket shows while the sub's in it (tile %d)", c), c == 95)
@@ -250,6 +251,9 @@ emu.register_frame_done(function()
     end
     if dt == 400 then
       check("full, the bubbles stop", mm:read_u8(0x707E) == 250 and mm:read_u8(0x70CB) == 0)
+      local g1, gf = mm:read_u8(0x2598 + 39), mm:read_u8(0x2598 + 32)
+      check(string.format("the air gauge shows it (last block %d to %d, first %d)", g0, g1, gf),
+        g0 ~= gf and g1 == gf)
       go("air2")
     end
   elseif step == "air2" then
