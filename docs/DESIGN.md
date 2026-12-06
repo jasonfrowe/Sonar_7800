@@ -144,14 +144,17 @@ tracking the engine, 4 listening.
   (h_goal); its way there a search wave (`wave_search`: a wave from the
   cell that isn't a sound, as far as 120 cells, stopping as it reaches the
   hunter). It pings as it comes into a screen if the sub hasn't pinged for
-  5 seconds (QUIET_T), and every 10 seconds at most while the sub's quiet.
+  5 seconds (QUIET_T), and every 5 seconds while the sub's quiet.
 - **A ping heard** (a fresh wave reaching it: an old wave's distances stay
   in the field but aren't heard after WAVE_FRESH frames): a coin toss, the
   chase or the ambush, as before. **Too far to follow** (48 cells as the
   crow flies), it gets a direction: the sound's screen becomes its goal.
-- **Its ping** (a low, harsh tone, loud in the sub's screen, faint from
-  elsewhere): in the sub's screen it finds the sub: its rays light the
-  walls round it, it shows itself, and it tracks.
+- **Its ping** (a long, low "bwoong", lower and longer than the sub's: loud
+  in the sub's screen, clearly heard from elsewhere; its own flag, h_psnd,
+  so no other news drowns it): in the sub's screen it finds the sub: its
+  rays light the walls round it, it shows itself, and it tracks. It looks
+  round every 5 seconds while the sub's quiet, and always as it comes into
+  the screen a far ping came from.
 - **Tracking.** While the stick's held it has a fix every 24 frames (a wave
   from the sub) and follows, 9 frames a cell, slower than the sub; the
   engine heard within 7 cells finds the sub too (a strike, out of an
@@ -189,8 +192,14 @@ seed, a style and a mood each.
 | | |
 |---|---|
 | `MUS_TITLE` | the theme: synthwave, D minor, slow |
-| `MUS_DIVE` | the dive: minimal techno, A minor. One song for every depth: its voices open as the sub goes deeper (`divemask`: the shallows bass and hats, then pad and drums, then everything) |
-| `MUS_HUNT` | found: drum and bass, E minor, fast. Once the hunter has heard the sub; its voices open as the hunter closes in (`huntmask`, by the straight line between them: far drums, bass and hats, then harmony, then everything) |
+| `MUS_DIVE` | the dive: minimal techno, A minor. One song for every depth: as the sub goes deeper its voices open (`divemask`: the shallows bass and hats, then pad and drums, then everything) and its key falls (`divekey`: as written, down a minor third, down a fourth) |
+| `MUS_HUNT` | the hunt: drum and bass, E minor, fast. While the hunter's after the sub (the chase, tracking), and 8 seconds after (so it doesn't flicker); its voices open as the hunter closes in (`huntmask`, by the straight line between them: far drums, bass and hats, then harmony, then everything) |
+
+**At the bar line.** The game never changes the voices or the key mid-bar:
+it sets the driver's next mask and key (`mus_pmask`, `mus_ptrans`), and they
+take effect at the next bar line (16 sixteenths at the song's speed) or at
+a song's start. The key transposes the melodic voices (not the drums); a
+note that would fall below the bottom goes up an octave.
 
 When the hunter gives up, the dive comes back; when it catches the sub, the
 music stops (the sting and the rumble are the TIA's); all the prizes home,

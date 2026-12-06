@@ -89,6 +89,16 @@ local function check(name, ok)
 end
 local f, step, t0 = 0, "title", 0
 local ci, cr, phase, pt, px0 = 0, nil, nil, 0, 0
+local deepkey = false
+-- a screen in the world's deepest row, and open water in it
+local deep, dpx, dpy
+for y = (#rows // SH - 1) * SH + 2, #rows - 3 do
+  for x = 3, #rows[1] - 4 do
+    if not deep and at(x, y) == "." and at(x - 1, y) == "." and at(x + 1, y) == "." then
+      deep = (y // SH) * COLS + x // SW; dpx, dpy = x, y
+    end
+  end
+end
 local a0 = 0
 emu.register_frame_done(function()
   f = f + 1
@@ -192,6 +202,24 @@ emu.register_frame_done(function()
       end
     end
   elseif step == "air" then
+    -- first, the deep: the hunter's blip (left over) gone with the screen;
+    -- the music's key down a fourth and every voice, at a bar line
+    if dt == 1 then
+      mm:write_u8(0x27F1, 50)
+      mm:write_u8(0x27E2, deep)
+      mm:write_u8(0x27C4, (dpx % SW) * 4 + 2); mm:write_u8(0x27C6, (dpy % SH) * 8 + 4)
+      for a = 0x27C7, 0x27CA do mm:write_u8(a, 0) end
+    end
+    if dt == 4 then check("a new screen clears the hunter's blip", mm:read_u8(0x27F1) == 0) end
+    if dt > 4 and not deepkey and mm:read_u8(0x7184) == 251 then
+      deepkey = true
+      check(string.format("the deep: the music down a fourth, every voice (%.1f s on, at a bar line)", dt / 60), mm:read_u8(0x7102) == 0x3F)
+    end
+    if dt == 400 then
+      if not deepkey then check("the deep: the music down a fourth, every voice (at a bar line)", false) end
+      go("air2")
+    end
+  elseif step == "air2" then
     -- at the start (under the surface), still
     if dt == 1 then
       mm:write_u8(0x27E2, (sy // SH) * COLS + sx // SW)

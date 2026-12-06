@@ -53,6 +53,7 @@
  dim slot = q
  dim hpv = r
  dim hpf = s
+ dim linger = u
 
  rem ** asm/sonar.asm's RAM (docs/DESIGN.md)
  dim cavemap = $2200
@@ -71,7 +72,9 @@
  dim ssy = $27DA
  dim hstate = $27ED
  dim hlen = $7019
- dim musmask = $7102
+ dim musmask = $7186
+ dim mustrans = $7185
+ dim hpsnd = $7082
  dim dleft = $7050
  dim don = $7051
  dim dscr = $7054
@@ -152,11 +155,11 @@ title
  plotchars 'FIND THE PRIZES IN THE CAVES' 1 24 12
  plotchars 'AND BRING THEM TO THE SURFACE' 1 22 13
  savescreen
+ musmask = $3F : mustrans = 0
  asm
  lda #MUS_TITLE
  jsr mus_call
 end
- musmask = $3F
  fireheld = 1
 titleloop
  restorescreen
@@ -189,7 +192,7 @@ end
  savescreen
  fireheld = 1 : fire2held = 1 : click = 0
  pingv = 0 : echov = 0 : chirp = 0
- gover = 0 : dread = 0 : sting = 0 : won = 0 : hpv = 0
+ gover = 0 : dread = 0 : sting = 0 : won = 0 : hpv = 0 : linger = 0
  gosub music
 gameloop
  restorescreen
@@ -207,6 +210,7 @@ gameloop
  jsr far_frame
 end
  if sevent then gosub event
+ if hpsnd then gosub hping
  tmp = frm & 15
  if tmp = 0 && won = 0 then gosub music
  if !joy0fire1 then fireheld = 0
@@ -291,7 +295,6 @@ end
  if sevent = 8 then chirp = 6
  if sevent = 9 then pingv = 6 : pingf = 3
  if sevent = 10 then sting = 40 : dread = 60
- if sevent = 12 then gosub hping
  sevent = 0
  return
 evnoair
@@ -314,44 +317,50 @@ end
 
  rem ** the hunter's ping: loud in the sub's screen, faint from elsewhere
 hping
- hpf = 20
- hpv = 4
- if honscr then hpv = 14
+ hpf = 12 : hpv = 9
+ if hpsnd = 2 then hpv = 15
+ hpsnd = 0
  return
 
- rem ** the music, every 16 frames: the dive, its voices opening with the
- rem ** depth (the screen's row: divemask); once the hunter has heard the
- rem ** sub, the hunt, its voices opening as the hunter closes in (the
- rem ** straight line between them, in cells: huntmask). Voices: 1 lead,
- rem ** 2 bass, 4 harmony, 8 pad, 16 drums, 32 hats.
+ rem ** the music, every 16 frames: the dive, its voices opening and its
+ rem ** key falling with the depth (the screen's row: divemask, divekey);
+ rem ** once the hunter's after the sub (the chase, tracking), the hunt, its
+ rem ** voices opening as the hunter closes in (the straight line between
+ rem ** them, in cells: huntmask). The hunt lingers 8 seconds after the
+ rem ** hunter stops (linger: 30 x 16 frames), so it doesn't flicker. The
+ rem ** voices and the key change at the next bar line (asm/sound.asm).
+ rem ** Voices: 1 lead, 2 bass, 4 harmony, 8 pad, 16 drums, 32 hats.
 music
- if hstate = 1 || hstate = 3 then goto musichunt
+ if hstate = 1 || hstate = 3 then linger = 30 : goto musichunt
+ if linger then linger = linger - 1 : goto musichunt
+ tmp = ssy
+ if tmp > 2 then tmp = 2
+ musmask = divemask[tmp] : mustrans = divekey[tmp]
  asm
  lda #MUS_DIVE
  jsr mus_call
 end
- tmp = ssy
- if tmp > 2 then tmp = 2
- musmask = divemask[tmp]
  return
 musichunt
  asm
  jsr far_len
- lda #MUS_HUNT
- jsr mus_call
 end
  tmp = 0
  if hlen < 32 then tmp = 1
  if hlen < 16 then tmp = 2
- musmask = huntmask[tmp]
+ musmask = huntmask[tmp] : mustrans = 0
+ asm
+ lda #MUS_HUNT
+ jsr mus_call
+end
  return
  rem ** all the prizes home: the theme, all of it
 musichome
+ musmask = $3F : mustrans = 0
  asm
  lda #MUS_TITLE
  jsr mus_call
 end
- musmask = $3F
  return
 
  rem ** the shallows: bass and hats (a pulse and a tick); deeper: the pad
@@ -359,6 +368,11 @@ end
  rem ** and drums, then the lead too)
  data divemask
  $22, $3A, $3F
+end
+ rem ** and down a key as it goes: the shallows as written, then down a
+ rem ** minor third, then down a fourth (negative: 256 - n)
+ data divekey
+ 0, 253, 251
 end
  rem ** heard, far: drums, bass, hats; nearer: harmony; close: everything
  data huntmask
@@ -380,11 +394,12 @@ sounds
  goto sounds2
 sounds0
  rem ** the hunter's ping (TIA 0, over the chirps and the sub's ping): a
- rem ** low, harsh tone that falls and fades
+ rem ** long, low "bwoong" that falls and fades (lower and longer than the
+ rem ** sub's: TIA's low pure tone, 3 frames a step)
  if hpv = 0 then goto sounds0b
- AUDC0 = 6 : AUDF0 = hpf : AUDV0 = hpv
- tmp = frm & 1
- if tmp then hpv = hpv - 1 : hpf = hpf + 1
+ AUDC0 = 12 : AUDF0 = hpf : AUDV0 = hpv
+ tmp = frm & 3
+ if tmp = 0 then hpv = hpv - 1 : hpf = hpf + 1
  if hpv = 0 then AUDV0 = 0
  goto sounds2
 sounds0b

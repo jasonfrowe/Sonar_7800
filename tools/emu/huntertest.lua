@@ -108,6 +108,7 @@ end
 local f, step, t0, h0x, h0y = 0, "title", 0, 0, 0
 local heard, near, waited, struck, hunted, blip, pinged = false, false, false, false, false, false, false
 local lost, again, freed, calm = false, false, false, false
+local tfree = 0
 emu.register_frame_done(function()
   f = f + 1
   local mm, held = m(), {}
@@ -224,18 +225,19 @@ emu.register_frame_done(function()
     end
     if dt > 60 then held[(dt // 8) % 2 == 0 and "P1 Left" or "P1 Right"] = true end
     if dt > 60 and not freed and mm:read_u8(0x27ED) ~= 3 then
-      freed = true; check("the sub far off, it loses the trail (engine on)", true)
+      freed = true; tfree = f; check("the sub far off, it loses the trail (engine on)", true)
       print(string.format("frame %d: the trail lost %d frames after the sub got away", f, dt - 60))
-    end
-    if freed and not calm and song() == 1 then
-      calm = true; check("the dive's music comes back", true)
-    end
-    if dt == 400 then
-      if not freed then check("the sub far off, it loses the trail (engine on)", false) end
-      if not calm then check("the dive's music comes back", false) end
       put_hunter(mm, 0, 0); mm:write_u8(0x27E7, 255)
     end
-    if dt == 420 then go("near") end
+    if freed and not calm and song() == 1 then
+      calm = true
+      check(string.format("the hunt lingers (%.1f s), then the dive's music comes back", (f - tfree) / 60), f - tfree >= 420 and f - tfree <= 620)
+    end
+    if dt == 900 then
+      if not freed then check("the sub far off, it loses the trail (engine on)", false) end
+      if not calm then check("the hunt lingers, then the dive's music comes back", false) end
+    end
+    if dt == 920 then go("near") end
   elseif step == "near" then
     -- the sub back at the start, the hunter near it; a ping
     if dt == 1 then

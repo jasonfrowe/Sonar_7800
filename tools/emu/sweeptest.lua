@@ -10,14 +10,20 @@ for tag, port in pairs(manager:machine():ioport().ports) do
   for name, field in pairs(port.fields) do if name == "P1 Button 1" then b1 = field end end
 end
 local f, last, screens, nscr = 0, 0, {}, 0
+local heardat, audible = nil, 0
 emu.register_frame_done(function()
   f = f + 1
   local mm = manager:machine().devices[":maincpu"].spaces["program"]
   b1:set_value((f >= 200 and f < 204) and 1 or 0)
   if f < 204 then return end
+  -- (its ping heard: the sound's volume, BASIC's r, $F7)
+  if heardat and f == heardat + 3 then
+    if mm:read_u8(0xF7) > 0 then audible = audible + 1 end
+    heardat = nil
+  end
   local n = mm:read_u8(0x7073)
   if n ~= last then
-    last = n
+    last = n; heardat = f
     local sc = mm:read_u8(0x27F3)
     if not screens[sc] then screens[sc] = true; nscr = nscr + 1 end
     print(string.format("ping %d: %.1f s into the dive, in screen %d", n, (f - 204) / 60, sc))
@@ -25,6 +31,7 @@ emu.register_frame_done(function()
   local st = mm:read_u8(0x27ED)
   local found = st == 1 or st == 3 or mm:read_u8(0xF0) ~= 0
   if found or f > 204 + 150 * 60 then
+    print(string.format("audible %d of %d", audible, last))
     print(string.format("result %d %d %d %.0f", last, nscr, found and 1 or 0, (f - 204) / 60))
     manager:machine():exit()
   end

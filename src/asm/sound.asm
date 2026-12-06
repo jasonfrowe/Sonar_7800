@@ -19,6 +19,12 @@
 ; mus_frame counts the frames since the song started (wrapping at 256): the
 ; game reads the beat from it (songs are whole bars of 128 frames).
 ;
+; Sonar: the game never sets the voice mask or the key mid-bar. It sets
+; mus_pmask and mus_ptrans, and they take effect at the next bar line (and
+; at a song's start), so a voice comes in, or the tune moves down a key,
+; where a phrase does, not in the middle of one. mus_gtrans transposes the
+; melodic voices (0-3: the drums don't).
+;
 ; The player and its data live in bank 7 (Sonar): 7800basic's userinterrupt
 ; (sonar.bas) switches bank 7 in at $8000 for snd_tick and back, and
 ; sonar.asm's mus_call does the same for the game's calls. Its RAM is the
@@ -95,6 +101,11 @@ sfx_lo    = $717C
 sfx_hi    = $717E
 pk2       = $7180 ; 1: a second POKEY at $0440
 mus_frame = $7181
+mus_gtrans = $7184 ; the transpose of the melodic voices (0-3), signed
+mus_ptrans = $7185 ; and the next one: it takes effect at the next bar line
+mus_pmask  = $7186 ; the next voice mask: at the next bar line too
+mus_bar    = $7187 ; [2] frames to the next bar line
+mus_blen   = $7189 ; [2] frames a bar (16 sixteenths at the song's speed)
 sfx_on    = $7182
 mus_cur   = $7183 ; the song mus_play started
 
@@ -227,9 +238,28 @@ mus_play
     ldy #0
     lda (musp),y
     sta mus_speed
-    iny
-    lda (musp),y
+    ; a bar: 16 sixteenths
+    sta mus_blen
+    lda #0
+    sta mus_blen+1
+    asl mus_blen
+    rol mus_blen+1
+    asl mus_blen
+    rol mus_blen+1
+    asl mus_blen
+    rol mus_blen+1
+    asl mus_blen
+    rol mus_blen+1
+    lda mus_blen
+    sta mus_bar
+    lda mus_blen+1
+    sta mus_bar+1
+    ; the mask and the key: the game's, from the start
+    lda mus_pmask
     sta mus_mask
+    lda mus_ptrans
+    sta mus_gtrans
+    iny
     ldx #0
 mus_play_v
     iny
@@ -269,6 +299,24 @@ snd_tick_nosfx
     rts
 snd_tick_go
     inc mus_frame
+    ; a bar line: the game's mask and key take effect
+    lda mus_bar
+    bne snd_tick_b1
+    dec mus_bar+1
+snd_tick_b1
+    dec mus_bar
+    lda mus_bar
+    ora mus_bar+1
+    bne snd_tick_b2
+    lda mus_blen
+    sta mus_bar
+    lda mus_blen+1
+    sta mus_bar+1
+    lda mus_pmask
+    sta mus_mask
+    lda mus_ptrans
+    sta mus_gtrans
+snd_tick_b2
     ldx #5
 snd_tick_voice
     lda m_done,x
@@ -293,9 +341,18 @@ snd_tick_cmd
     ldy #0
     lda (musp),y
     bmi snd_tick_ctl
-    ; a note
+    ; a note (the melodic voices in the game's key; below the bottom, an
+    ; octave up)
     clc
     adc m_trans,x
+    cpx #4
+    bcs snd_tick_nk
+    clc
+    adc mus_gtrans
+    bpl snd_tick_nk
+    clc
+    adc #12
+snd_tick_nk
     sta m_note,x
     iny
     lda (musp),y

@@ -142,6 +142,9 @@ mus_boot
     jsr snd_init
     lda #0
     sta sfx_on
+    sta mus_ptrans
+    lda #$3F
+    sta mus_pmask
     jmp mus_out
 mus_in
     lda currentbank
@@ -260,6 +263,7 @@ sl_pnext
     lda #0
     sta s_ping
     sta s_fade
+    sta h_blipt        ; (the hunter's blip was the last screen's)
     ; the prizes here, not yet taken: a slot each (up to 4), dark
     ldy #3
     lda #$FF

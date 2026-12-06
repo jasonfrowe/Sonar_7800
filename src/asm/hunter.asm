@@ -99,7 +99,10 @@ h_visit  = $7200   ; [NSCREENS] when it last came into each screen (h_vc):
                    ; roaming, it goes on to the one it saw longest ago
 QUIET_T  = 40      ; steps of 8 frames (5 seconds) without a ping from the
                    ; sub, and the hunter pings as it comes into a screen
-HPING_T  = 600     ; frames between its pings at most, the sub quiet
+HPING_T  = 300     ; frames between its pings at most, the sub quiet (it
+                   ; looks round every 5 seconds)
+h_psnd   = $7082   ; its ping, for sonar.bas to play: 1 far off, 2 in the
+                   ; sub's screen (sonar.bas clears it)
 N_SEARCH = 12      ; frames a cell, roaming to the next screen
 N_TRACK  = 9       ; frames a cell, tracking the engine (slower than the sub)
 TRACK_FIX = 24     ; frames between its fixes on the engine
@@ -157,6 +160,7 @@ hun_init
     sta h_srch
     sta h_force
     sta h_lost
+    sta h_psnd
     lda #$FF
     sta h_prev
     sta h_goal
@@ -1062,10 +1066,22 @@ hn_roam
     inc h_vc
     lda h_vc
     sta h_visit,x
+    ; the screen a far ping came from: it looks round, whatever the sub's
+    ; doing
+    lda h_scr
+    cmp h_goal
+    bne hn_ngoal
+    lda #$FF
+    sta h_goal
+    lda #1
+    sta h_force
+    bne hn_soon
+hn_ngoal
     lda q_t
     cmp #QUIET_T
     bcc hn_same
     ; (quiet: a ping, a moment after it comes in)
+hn_soon
     lda #20
     sta h_ptimer
     lda #0
@@ -1101,8 +1117,14 @@ hn_ping
     lda #>HPING_T
     sta h_ptimer+1
     inc h_pings
-    lda #12
-    sta s_event
+    ; (heard: loud in the sub's screen, faint from elsewhere)
+    lda #1
+    ldx h_scr
+    cpx s_scr
+    bne hn_snd
+    lda #2
+hn_snd
+    sta h_psnd
     lda h_scr
     cmp s_scr
     beq hn_there
