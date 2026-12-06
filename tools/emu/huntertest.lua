@@ -93,8 +93,40 @@ local cx, cy
 for _, o in ipairs({{3, 0}, {-3, 0}, {0, 2}, {2, 1}, {-2, 1}}) do
   if not cx and open(sx + o[1], sy + o[2]) then cx, cy = sx + o[1], sy + o[2] end
 end
-print(string.format("frame 0: sub at (%d, %d), room %d; next screen %d, far %d, decoy's hunter room %s",
-  sx, sy, sroom, nscr, fscr, tostring(droom)))
+-- its ping reaches the sub: the line of cells between (Bresenham's, as
+-- hun_los draws it) all water
+local function los(hx, hy, tx, ty)
+  local ox, oy = (tx // SW) * SW, (ty // SH) * SH
+  local x, y, x1, y1 = hx - ox, hy - oy, tx - ox, ty - oy
+  local dx, dy = math.abs(x1 - x), math.abs(y1 - y)
+  local stx, sty = x1 >= x and 1 or -1, y1 >= y and 1 or -1
+  local err = dx - dy
+  while not (x == x1 and y == y1) do
+    local e2 = 2 * err
+    if e2 > -dy then err = err - dy; x = x + stx end
+    if e2 < dx then err = err + dx; y = y + sty end
+    if x == x1 and y == y1 then return true end
+    if not open(ox + x, oy + y) then return false end
+  end
+  return true
+end
+-- in the start's screen, 8-14 cells off the start (beyond its sight of a
+-- still sub): open water with a line of water to the start, and without
+local lx, ly, bx, by
+do
+  local ox, oy = (sscr % COLS) * SW, (sscr // COLS) * SH
+  for y = oy + 1, oy + SH - 2 do
+    for x = ox + 1, ox + SW - 2 do
+      local d = math.sqrt((x - sx) ^ 2 + (y - sy) ^ 2)
+      if open(x, y) and d >= 8 and d <= 14 then
+        if los(x, y, sx, sy) then if not lx then lx, ly = x, y end
+        elseif not bx then bx, by = x, y end
+      end
+    end
+  end
+end
+print(string.format("frame 0: sub at (%d, %d), room %d; next screen %d, far %d, decoy's hunter room %s; in line (%s, %s), not (%s, %s)",
+  sx, sy, sroom, nscr, fscr, tostring(droom), tostring(lx), tostring(ly), tostring(bx), tostring(by)))
 
 local pass, total = 0, 0
 local function check(name, ok)
@@ -119,8 +151,16 @@ local function warp(mm, x, y)
   mm:write_u8(0x27C4, (x % SW) * 4 + 2); mm:write_u8(0x27C6, (y % SH) * 8 + 4)
   for a = 0x27C7, 0x27CA do mm:write_u8(a, 0) end
 end
-local function quiet(mm) mm:write_u8(0x706F, 70) end
-local function ping_soon(mm) mm:write_u8(0x706F, 70); mm:write_u8(0x7071, 20); mm:write_u8(0x7072, 0) end
+local function ping_soon(mm) mm:write_u8(0x7071, 20); mm:write_u8(0x7072, 0) end
+-- the hunter put at cell (x, y), still, its route from its room's hub
+local function put_cell(mm, x, y)
+  mm:write_u8(0x27E3, x % 256); mm:write_u8(0x70C1, x // 256); mm:write_u8(0x27E4, y)
+  mm:write_u8(0x27E5, 0xFF); mm:write_u8(0x27E6, 0)
+  mm:write_u8(0x4310, (y // SH * COLS + x // SW) * 2 + ((x % SW) >= 20 and 1 or 0)); mm:write_u8(0x4311, 4); mm:write_u8(0x4313, 0)
+  mm:write_u8(0x4316, 0); mm:write_u8(0x4317, 0)
+  mm:write_u8(0x27ED, 0); mm:write_u8(0x4315, 0xFF)
+  put_f = f
+end
 local function song(mm) return mm:read_u8(0x7100) ~= 0 and mm:read_u8(0x7183) or -1 end
 
 local step, t0 = "title", 0
@@ -164,15 +204,19 @@ emu.register_frame_done(function()
       go("ping1")
     end
   elseif step == "ping1" then
-    -- the sub's ping: a place to make for, the sub's room; not moved
+    -- the sub's ping: only roughly where, a room to search near the sub's;
+    -- not moved
     if dt == 1 then st.s0, st.x, st.y = mm:read_u8(0x27F3), hunter_x(mm), mm:read_u8(0x27E4) end
     if dt >= 2 and dt < 6 then press() end
     if dt == 12 then
-      check("the ping doesn't move it", math.abs(hunter_x(mm) - st.x) + math.abs(mm:read_u8(0x27E4) - st.y) <= 1)
-      check("it makes for the sub's room", mm:read_u8(0x27ED) == 3 and mm:read_u8(0x4315) == sroom)
+      local tr = mm:read_u8(0x4315)
+      local ts = tr // 2
+      check("the ping doesn't move it", math.abs(hunter_x(mm) - st.x) + math.abs(mm:read_u8(0x27E4) - st.y) <= 2)
+      check(string.format("it searches a room near the sub's (room %d)", tr), mm:read_u8(0x27ED) == 4
+        and math.abs(ts % COLS - sscr % COLS) <= 1 and math.abs(ts // COLS - sscr // COLS) <= 1)
     end
     if dt == 300 then
-      check(string.format("still far off (%d cells), the dive's music, not the hunt's", mm:read_u8(0x7019)), mm:read_u8(0x27ED) == 3 and mm:read_u8(0x7019) >= 60 and song(mm) == 1)
+      check("the dive's music still (it doesn't know where the sub is)", song(mm) == 1)
       go("decoy")
     end
   elseif step == "decoy" then
@@ -201,7 +245,7 @@ emu.register_frame_done(function()
     -- bearing (3-4 dots, on its side); from far off, one
     if dt == 1 then warp(mm, sx, sy) end
     if dt == 4 then put_room(mm, nroom); mm:write_u8(0x27ED, 0); mm:write_u8(0x4315, nroom); ping_soon(mm); st.np = mm:read_u8(0x7073) end
-    if dt > 4 then quiet(mm); mm:write_u8(0x27E6, 0) end
+    if dt > 4 then mm:write_u8(0x27E6, 0) end
     if dt == 40 then
       local bt, bn, bx, sbx = mm:read_u8(0x7085), mm:read_u8(0x70E8), mm:read_u8(0x70E0), mm:read_u8(0x27C4)
       local side = (nscr > sscr) and bx > sbx + 4 or (nscr < sscr) and bx < sbx - 4
@@ -221,49 +265,65 @@ emu.register_frame_done(function()
     end
     if dt > 1 and dt < 40 then mm:write_u8(0x27E6, 0) end
     if dt == 30 then check("seen up close (no ping, no engine)", mm:read_u8(0x27F1) > 0) end
-    if dt == 40 then go("chase") end
-  elseif step == "chase" then
-    -- in the sub's screen, its ping finds the sub: it hunts, sees it, and
-    -- comes straight for it (the chase, the hunt's music); the sub's ping
-    -- ring shows it; then the sub sent far off: out of sight, back to its
-    -- path
-    if dt == 1 then put_room(mm, oroom); mm:write_u8(0x27ED, 0); mm:write_u8(0x4315, oroom); ping_soon(mm); mm:write_u8(0x27F1, 0); st.np = mm:read_u8(0x7073) end
-    if dt > 1 and not st.ringp then quiet(mm) end
+    if dt == 40 then go("found") end
+  elseif step == "found" then
+    -- its ping in the sub's screen: rock between, it shows, the sub isn't
+    -- found; a line of water, it's found (the hunt's music at once)
+    if dt == 1 then put_cell(mm, bx, by); ping_soon(mm); mm:write_u8(0x27F1, 0); st.np = mm:read_u8(0x7073) end
+    if dt > 1 and not st.ok2 then mm:write_u8(0x27E6, 0) end
     if dt > 1 and not st.pf and mm:read_u8(0x7073) ~= st.np then st.pf = f end
     if st.pf and f == st.pf + 10 then
-      st.found = true
-      check("in the sub's screen its ping shows it, but the sub still isn't found", mm:read_u8(0x27F1) > 0 and mm:read_u8(0x27ED) ~= 3)
+      check("its ping, rock between: it shows, the sub isn't found", mm:read_u8(0x27F1) > 0 and mm:read_u8(0x27ED) == 0)
+      put_cell(mm, lx, ly); ping_soon(mm); st.np = mm:read_u8(0x7073); st.ok1 = f
     end
+    if st.ok1 and not st.pf2 and mm:read_u8(0x7073) ~= st.np then st.pf2 = f end
+    if st.pf2 and f == st.pf2 + 10 then
+      local tx, ty = mm:read_u8(0x431B) + 256 * mm:read_u8(0x431C), mm:read_u8(0x431D)
+      check(string.format("its ping, a line of water: the sub's found, it makes for it (%d, %d)", tx, ty), mm:read_u8(0x27ED) == 3 and tx == sx and ty == sy)
+    end
+    if st.pf2 and f == st.pf2 + 20 then
+      st.ok2 = true
+      check("the hunt's music at once", song(mm) == 2)
+      go("chase")
+    end
+    if dt > 30 * 60 then check("its ping finds the sub", false); go("chase") end
+  elseif step == "chase" then
+    -- near, it sees the sub and comes straight for it (the chase), slower
+    -- than the sub; the sub's ping ring shows it; then the sub sent far off:
+    -- out of sight, it makes for where it saw it last, searches the room
+    -- there, and gives up
     if dt > 1 and not st.chase and mm:read_u8(0x27ED) == 1 then
       st.chase = true; st.ringp = f; mm:write_u8(0x27F1, 0)
       check(string.format("it sees the sub and comes straight for it (%.1f s)", (dt - 1) / 60), true)
     end
-    if st.chase and not st.music and song(mm) == 2 then st.music = true; check("the hunt's music", true) end
     if st.chase and not st.slow then st.slow = true; check(string.format("the chase slower than the sub flat out (%d frames a cell, the sub's 6.4)", mm:read_u8(0x27E7)), mm:read_u8(0x27E7) >= 8) end
     if st.ringp and f - st.ringp >= 2 and f - st.ringp < 6 then press() end
-    if st.ringp and f - st.ringp > 6 and f - st.ringp <= 90 and mm:read_u8(0x27F1) > 0 then st.ring = true end
-    if st.ringp and f - st.ringp == 90 then check("the sub's ping ring shows it", st.ring) end
-    if st.ringp and f - st.ringp == 92 then
+    if st.ringp and f - st.ringp > 6 and f - st.ringp <= 24 and mm:read_u8(0x27F1) > 0 then st.ring = true end
+    if st.ringp and f - st.ringp == 24 then check("the sub's ping ring shows it", st.ring) end
+    if st.ringp and f - st.ringp == 26 then
       st.lx, st.ly = mm:read_u8(0x431B) + 256 * mm:read_u8(0x431C), mm:read_u8(0x431D)
       warp(mm, gx, gy)
     end
-    if st.ringp and f - st.ringp > 92 and not st.lost and mm:read_u8(0x27ED) ~= 1 then
+    if st.ringp and f - st.ringp > 26 and not st.lost and mm:read_u8(0x27ED) ~= 1 then
       st.lost = true
       local tx, ty = mm:read_u8(0x431B) + 256 * mm:read_u8(0x431C), mm:read_u8(0x431D)
       check(string.format("out of sight, it makes for where it saw the sub last (%d, %d)", tx, ty),
         mm:read_u8(0x27ED) == 3 and tx == st.lx and ty == st.ly and math.abs(tx - sx) + math.abs(ty - sy) <= 2)
     end
-    if st.lost and not st.back and mm:read_u8(0x27ED) == 0 then
-      st.back = true
-      if not st.music then check("the hunt's music", false) end
+    if st.lost and not st.srch and mm:read_u8(0x27ED) == 4 then
+      st.srch = true
       local hx, hy = hunter_x(mm), mm:read_u8(0x27E4)
-      check(string.format("there, nothing: it patrols (%.1f s)", (f - st.ringp - 92) / 60), math.abs(hx - st.lx) + math.abs(hy - st.ly) <= 1)
+      check(string.format("there, nothing: it searches the room (%.1f s)", (f - st.ringp - 26) / 60), math.abs(hx - st.lx) + math.abs(hy - st.ly) <= 1)
+    end
+    if st.srch and not st.back and mm:read_u8(0x27ED) == 0 then
+      st.back = true
+      check(string.format("the room searched, nothing: it gives up and patrols (%.1f s)", (f - st.ringp - 26) / 60), true)
       go("dchase")
     end
-    if dt > 60 * 60 then
-      if not st.found then check("in the sub's screen its ping shows it, but the sub still isn't found", false) end
+    if dt > 90 * 60 then
       if not st.chase then check("it sees the sub and comes straight for it", false) end
-      if not st.back then check("there, nothing: it patrols", false) end
+      if not st.srch then check("there, nothing: it searches the room", false) end
+      if not st.back then check("it gives up and patrols", false) end
       go("dchase")
     end
     if mm:read_u8(0xF0) ~= 0 then check("(caught too soon, in the chase)", false); go("catch") end
@@ -271,8 +331,7 @@ emu.register_frame_done(function()
     -- in the chase, a decoy dropped (the sub a few cells off it, still in
     -- sight): at its ping the hunter goes for it, and is destroyed
     if dt == 1 then put_room(mm, froom); mm:write_u8(0x27ED, 0); mm:write_u8(0x4315, 0xFF); warp(mm, sx, sy) end
-    if dt == 4 then put_room(mm, oroom); mm:write_u8(0x27ED, 0); mm:write_u8(0x4315, oroom) end
-    if dt >= 6 and dt < 10 then press() end
+    if dt == 4 then put_cell(mm, lx, ly); ping_soon(mm) end
     if dt > 4 and not st.dc and mm:read_u8(0x27ED) == 1 then st.dc = f end
     if st.dc and f - st.dc >= 1 and f - st.dc < 5 then held["P1 Button 2"] = true end
     -- (held where it is until the decoy pings, the sub a few cells off,

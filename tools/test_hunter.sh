@@ -1,8 +1,8 @@
 #!/bin/sh
-# The hunter works, Pac-Man style: on its paths room to room, making for
-# where the sub's pings say it is (never moved by them), drawn by a decoy,
-# its sonar and bearing, the chase when it sees the sub, where it saw it
-# last out of sight; never in rock, never a jump
+# The hunter works, Pac-Man style: on its paths room to room, searching
+# near the sub's pings (never moved by them), its own pings finding the sub
+# in a line of water, drawn by a decoy, its bearing, the chase when it sees
+# the sub, where it saw it last, giving up; never in rock, never a jump
 # (tools/emu/huntertest.lua).
 # Screenshots in build/hunter/a7800/.
 ROOT=$(cd "$(dirname "$0")/.." && pwd)

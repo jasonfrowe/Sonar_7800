@@ -18,12 +18,12 @@ black. The sound does most of the work, which plays to POKEY.
 | | |
 |---|---|
 | **The goal** | Dive from the surface, find the prizes hidden in the caves, and bring them back up: a prize counts when the sub carries it to the surface. |
-| **What a ping costs** | Noise: each ping tells the hunter where you are, and it makes for there. No cooldown or meter. |
+| **What a ping costs** | Noise: each ping tells the hunter roughly where you are (a room within a screen of yours), and it goes there to search. No cooldown or meter. |
 | **What stays on screen** | Nothing for long: a lit wall is bright for about a second, dotted for another, then a faint trace for a few seconds, then dark again. You have to keep pinging (and keep being heard). Anything that moves is only seen in a fresh ping. |
 | **Passive sonar** | Hold button 2 to listen: the bearings of nearby noises, without making one. |
-| **The hunter** | Pac-Man style: along defined paths through the caves, room to room; when it can get straight to you, it comes (the chase: its clicks, the hunt's music). |
-| **The strategy** | Pinging shows you the walls and the prizes, but each ping tells the hunter where you are, and it makes for there: ping in one place and it comes. Keep moving and it finds an empty spot. Silent, it patrols, now and then your way, and its own pings find you in its screen. Seen, it chases, but you're faster. Decoys always draw it (and destroy it). Air runs out, so you can't hide forever. The sub has no weapons. |
-| **The engine** | Holding the stick runs the engine: the walls right round the sub glow, and anything within a few cells shows; but a hunter that near hears it, and hunts you. Let go and you drift silent, and blind. |
+| **The hunter** | Pac-Man style: along defined paths through the caves, room to room, exploring at random. It finds you with its own pings (their rays reaching you) or up close; then it comes (the hunt's music, its clicks). |
+| **The strategy** | Pinging shows you the walls and the prizes, but each ping tells the hunter roughly where you are, and it comes to search. Out of its pings' line, you're hidden, and it gives up and wanders off. Silent, it's only exploring at random. Found, it chases, but you're faster. Decoys always draw it (and destroy it). Air runs out, so you can't hide forever. The sub has no weapons. |
+| **The engine** | Holding the stick runs the engine: the walls right round the sub glow, and anything within a few cells shows. The hunter doesn't hear it, but it sees a moving sub farther (12 cells) than a still one (6). |
 | **Prizes** | Gold gems: a ping's ring always shows the prizes it reaches, through rock or not, and the engine's glow shows the ones close by. |
 | **The hunter, seen** | A red sub, facing the way it swims: a ping's ring always shows it (in the sub's screen), and within a few cells it's always seen, the blip following it. |
 | **Air** | 10 minutes of it, refilled at the surface or in an air pocket (air trapped under the rock, deep in the caves: a ping's ring reveals them, like the prizes); out of air, the dive's over. An 8-block gauge on the status line, and a pip when it's low. Not pinging keeps you safe from the hunter, so the challenge is finding air. |
@@ -33,8 +33,8 @@ black. The sound does most of the work, which plays to POKEY.
 | **Endings** | Caught, or out of air: the dive is over (the reason, the prizes brought home). All the prizes home: the theme, and the caves are quiet again. Fire: the title. |
 | **The world** | Interconnected caves, flip-screen, 10 x 10 screens: a new cave each dive, built from a library of rooms by a seed, or one of 10,000 chosen by its number on the title (to play again, or share). |
 | **Cartridge** | 128K SuperGame with 16K of RAM at $4000 (the AstroCart does SuperGame with RAM up to 512K) and two POKEYs ($0450, $0440; the music plays on one too): the RAM is the sound field; banks 1-6 the room library ($8000, switched); bank 7 the music and its player; bank 8 the code and the graphics ($C000, fixed). |
-| **Music** | A theme on the title; one dive song whose voices open as the sub goes deeper; a hunt song once the hunter has heard the sub, its voices opening as the hunter closes in. |
-| **Sound** | Heard from anywhere: the sub's every ping, a decoy's; each gives it the place to make for. |
+| **Music** | A theme on the title; one dive song whose voices open as the sub goes deeper; a hunt song, at once, when the hunter's found the sub, its voices opening as the hunter closes in. |
+| **Sound** | Heard from anywhere: the sub's every ping (roughly where: a room to search), a decoy's (exactly where: it goes for it). |
 | **Display** | 320A, one colour: green phosphor on black, like a real sonar scope. |
 
 ## How it draws
@@ -142,45 +142,43 @@ breadth-first search over the rooms (by the cave's openings, g_mask: about
 a frame's work) says is shortest to the room it's making for: through each
 room, in at one opening, by the hub, out at the next.
 
-**It sees the sub** when that same walk from it reaches the sub, within
-40 cells while the sub's moving (hu_sees: VIS_MAX; in the sub's screen
-from the map, elsewhere from the rooms), but the sub still (the stick let
-go) only within 12 cells as the crow flies (VIS_STILL). Then it comes straight for it (the chase, state 1: the
-hunt's music and its clicks), remembering each step (up to 96: n_bc). So
-what it sees it can reach, and it can't see through a gap it can't swim
-through. The chase is 9 frames a cell; the sub flat out is about 6.4: the
-sub's speed is its advantage, so a blind sub that sees it coming (the
-ring, the bearing, the music) can get away, or drop a decoy.
+**It finds the sub with its sonar.** It pings as it comes into a screen,
+and every 5 seconds (HPING_T; every 2 searching or hunting, HUNT_PING;
+not in the chase): a long, low "bwoong" (loud in the sub's screen, faint
+from elsewhere; h_psnd). In the sub's screen its rays light the walls
+round it and it shows; if they reach the sub, a line of water from it to
+the sub (hun_los: Bresenham's line over the screen's cells), it's found
+it and knows where (s_event 10, the hunt's music at once). From elsewhere
+the sub sees its bearing: red dots by the sub, pointing the way, more the
+nearer it is. Up close it sees the sub too: within 12 cells as the crow
+flies while the sub's moving (VIS_MOVE), 6 when it's still (VIS_STILL),
+and that same walk from it reaches the sub (hu_sees, along up to 40
+cells). Then it comes straight for it (the chase, state 1), remembering
+each step (up to 96: n_bc). The chase is 9 frames a cell; the sub flat out
+is about 6.4: the sub's speed is its advantage, so a blind sub that sees
+it coming (the ring, the bearing, the music) can get away, or drop a
+decoy. It doesn't hear the engine.
 
-**Like a ghost, it has a place it makes for:** where it last knew the sub
-was (n_tx). Out of sight in the chase, that's where it saw it last. The
-sub's ping tells it anew (only that: it never moves the hunter); so do
-the engine heard within 3 cells (ENGINE_HEAR, s_event 10) and its own
-ping finding the sub in its screen, if the sub's moving (still, it's a
-rock among rocks to it). It goes room to room to the place's room,
-tours its paths there (out to each opening's mouth and back, then to each
-lookout: from them it sees all the room) until it sees the place, and
-goes straight there. Nothing there: it patrols. Off its path, it goes back
-the way it came, step by step (farther than it could remember, it's put
-back at its room's hub).
+**Where it makes for:**
+- **Exploring** (state 0, 10 frames a cell): a random room, then another.
+- **Searching a room** (state 4, 8 frames a cell, the dive's music still):
+  the sub's ping tells it only roughly where, a random room of a screen
+  within one of the sub's (columns and rows); it goes there and tours its
+  paths (out to each opening's mouth and back, then to each lookout: from
+  them it sees all the room), pinging every 2 seconds. Nothing: it gives
+  up and explores again. (A ping heard while it's hunting or chasing
+  changes nothing.)
+- **Hunting** (state 3, 8 frames a cell, the hunt's music): where it last
+  knew the sub was, its ping found it or the chase lost it. It goes room to
+  room to that room, straight to the place when it sees it; nothing there,
+  it searches that room, then gives up.
+- **After a decoy** (state 2, 8 frames a cell): a decoy's ping, from
+  anywhere, gives it exactly where, and it goes for it whatever it was
+  doing, the chase too; nothing else turns it. A hunter within a cell of
+  one is destroyed.
 
-- **Patrolling** (state 0, 10 frames a cell): a random room, or 1 time in
-  32 (DRIFT_P) the sub's. Silent and still, the sub's hard to find: that's
-  the point. But the prizes want pings, and wandering blind gets you lost.
-- **Making for where the sub was** (state 3, 8 frames a cell; the hunt's
-  music and its clicks only once it's within 60 cells of the sub, so the
-  music means it's near, not just that it heard).
-- **After a decoy** (state 2, 8 frames a cell): a decoy's ping is a ping
-  like the sub's, from anywhere, and the hunter goes for it whatever it was doing, the chase too, the sub in
-  sight or not; nothing else turns it. A hunter within a cell of one is
-  destroyed.
-
-**Its sonar.** While the sub's been quiet 5 seconds (no ping: QUIET_T) it
-pings as it comes into a screen, and every 5 seconds (not in the chase): a
-long, low "bwoong" (loud in the sub's screen, faint from elsewhere; its own
-flag, h_psnd). In the sub's screen its rays light the walls round it, it
-shows, and where the sub is is the place it makes for. From elsewhere the sub sees its
-bearing: red dots by the sub, pointing the way, more the nearer it is.
+Off its path, it goes back the way it came, step by step (farther than it
+could remember, it's put back at its room's hub).
 
 **Seeing the hunter.** A ping works out when its ring reaches the hunter
 (the trig block's LEN, as for the prizes), and it shows then, if it's in
@@ -198,19 +196,19 @@ back away from a wall. `tools/test_world.sh` crosses every passage between
 screens, both ways.
 
 **The tests.** `tools/test_hunter.sh`: it starts far off at a room's hub
-and patrols; a ping doesn't move it, but it makes for the sub's room (far
-off, the dive's music still); a decoy draws it and it's destroyed;
-its bearing (4 dots next door, 1 far off); seen up close; its ping in the
-sub's screen shows it, but the sub still isn't found; near, it sees it and chases (the hunt's music), slower than the sub,
-the ring shows it; out of sight it makes for where it saw the sub last,
-and there, nothing, patrols; in the chase a decoy's ping turns it, and
-it's destroyed; pinging every 3 seconds in one place, it comes from the
-far corner and catches the sub (about 94 seconds); never in rock, never a
-jump. `tools/test_silent.sh`: the sub silent and still at the start, six caves,
-the 10 minutes of air: caught or not (now from about 2.5 minutes to never),
-never in rock, never a jump. `tools/test_sweep.sh`: a
-dive with no input, the air kept full: it pings screen by screen, its
-pings heard (cave 0427: 64 screens in 15 minutes, the sub not found).
+and explores; a ping doesn't move it, it searches a room near the sub's
+(the dive's music still); a decoy draws it and it's destroyed; its bearing
+(4 dots next door, 1 far off); seen up close; its ping with rock between
+shows it but doesn't find the sub, with a line of water it does (the hunt's
+music at once); near, it sees the sub and chases, slower than the sub; the
+ring shows it; out of sight it makes for where it saw the sub last, there
+searches the room, and gives up; in the chase a decoy's ping turns it, and
+it's destroyed; pinging every 3 seconds in one place, it finds and catches
+the sub (about 80 seconds from the far corner); never in rock, never a
+jump. `tools/test_silent.sh`: the sub silent and still at the start, six
+caves, the 10 minutes of air: caught or not, never in rock, never a jump.
+`tools/test_sweep.sh`: a dive with no input: it pings screen by screen, its
+pings heard.
 
 **Air.** AIR_MAX (250) units, one every 144 frames: 10 minutes (room to ping,
 get lost and find the way back). The surface
@@ -248,12 +246,12 @@ seed, a style and a mood each.
 |---|---|
 | `MUS_TITLE` | the theme: synthwave, D minor, slow |
 | `MUS_DIVE` | the dive: minimal techno, A minor. One song for every depth: as the sub goes deeper its voices open (`divemask`: the shallows bass and hats, then pad and drums, then everything) and its key falls (`divekey`: as written, down a minor third, down a fourth) |
-| `MUS_HUNT` | the hunt: drum and bass, E minor, fast. While the hunter's after the sub (the chase, tracking), and 8 seconds after (so it doesn't flicker); its voices open as the hunter closes in (`huntmask`, by the straight line between them: far drums, bass and hats, then harmony, then everything) |
+| `MUS_HUNT` | the hunt: drum and bass, E minor, fast. While the hunter's found the sub (the chase, hunting), at once, and 2 seconds after (so it doesn't flicker); its voices open at once too as the hunter closes in (`huntmask`, by the straight line between them: far drums, bass and hats, then harmony, then everything) |
 
-**At the bar line.** The game never changes the voices or the key mid-bar:
+**At the bar line.** In the dive the game never changes the voices or the key mid-bar:
 it sets the driver's next mask and key (`mus_pmask`, `mus_ptrans`), and they
 take effect at the next bar line (16 sixteenths at the song's speed) or at
-a song's start. The key transposes the melodic voices (not the drums); a
+a song's start. (The hunt's come in at once: sonar.bas sets them straight.) The key transposes the melodic voices (not the drums); a
 note that would fall below the bottom goes up an octave.
 
 When the hunter gives up, the dive comes back; when it catches the sub, the

@@ -406,7 +406,7 @@ gameloop
 end
  if sevent then gosub event
  if hpsnd then gosub hping
- tmp = frm & 15
+ tmp = frm & 3
  if tmp = 0 && won = 0 then gosub music
  if !joy0fire1 then fireheld = 0
  if joy0fire1 && fireheld = 0 then fireheld = 1 : gosub ping
@@ -536,18 +536,17 @@ hping
  hpsnd = 0
  return
 
- rem ** the music, every 16 frames: the dive, its voices opening and its
+ rem ** the music, every 4 frames: the dive, its voices opening and its
  rem ** key falling with the depth (the screen's row: divemask, divekey);
- rem ** once the hunter's near and after the sub (the chase; making for
- rem ** where the sub was, within 60 cells), the hunt, its voices
- rem ** opening as the hunter closes in (the straight line between them, in
- rem ** cells: huntmask). The hunt lingers 8 seconds after the
- rem ** hunter stops (linger: 30 x 16 frames), so it doesn't flicker. The
- rem ** voices and the key change at the next bar line (asm/sound.asm).
+ rem ** once the hunter's found the sub (the chase; making for where its
+ rem ** ping found it), the hunt, at once, its voices opening as the hunter
+ rem ** closes in (the straight line between them, in cells: huntmask), at
+ rem ** once too. The hunt lingers 2 seconds after the hunter stops
+ rem ** (linger: 30 x 4 frames), so it doesn't flicker. The dive's voices
+ rem ** and key change at the next bar line (asm/sound.asm).
  rem ** Voices: 1 lead, 2 bass, 4 harmony, 8 pad, 16 drums, 32 hats.
 music
- if hstate = 1 then linger = 30 : goto musichunt
- if hstate = 3 && hlen < 60 then linger = 30 : goto musichunt
+ if hstate = 1 || hstate = 3 then linger = 30 : goto musichunt
  if linger then linger = linger - 1 : goto musichunt
  tmp = ssy
  if tmp > 2 then tmp = 2
@@ -568,6 +567,10 @@ end
  asm
  lda #MUS_HUNT
  jsr mus_call
+ lda mus_pmask
+ sta mus_mask
+ lda #0
+ sta mus_gtrans
 end
  return
  rem ** all the prizes home: the theme, all of it
@@ -649,9 +652,7 @@ sounds3
  rem ** the chase: the hunter's clicks, faster as it nears (TIA 1, over
  rem ** the echo)
  if gover then goto sounds5
- if hstate = 1 then goto clicks
- if hstate <> 3 || hlen >= 60 then goto sounds4
-clicks
+ if hstate <> 1 && hstate <> 3 then goto sounds4
  if click then click = click - 1
  if click > 1 then goto sounds4
  AUDC1 = 8 : AUDF1 = 1 : AUDV1 = 10
