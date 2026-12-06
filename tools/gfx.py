@@ -15,7 +15,9 @@ nothing installed.
   sub_r.png   the submarine, facing right (16x8): its bow rounded, the
               tower forward, the fins and the propeller at the stern
   sub_l.png   and left
-  hunter.png  the hunter, as a ping catches it (16x8)
+  hunter_r.png the hunter: another sub (red, a taller tower and a pointed
+              bow), facing right (16x8)
+  hunter_l.png and left
   gem.png     a prize, as a ping finds it (8x8, its own colour)
   decoy.png   a decoy (8x8)
 """
@@ -163,13 +165,13 @@ DECOY = [
 
 
 HUNTER = [
-    "#...........#...",
-    ".#.......######.",
-    "..#....##.######",
-    "..##.###########",
-    "..#....#########",
-    ".#.......######.",
-    "#.........#..#..",
+    ".......###......",
+    ".......####.....",
+    "#.....######....",
+    "##.############.",
+    "################",
+    "##.#############",
+    "#..###########..",
     "................",
 ]
 
@@ -182,8 +184,11 @@ def main():
     sub = [[1 if c == "#" else 0 for c in r] for r in SUB]
     png(GFX / "sub_r.png", sub)
     png(GFX / "sub_l.png", [list(reversed(r)) for r in sub])
-    for name, art in (("hunter", HUNTER), ("gem", GEM), ("decoy", DECOY)):
+    for name, art in (("gem", GEM), ("decoy", DECOY)):
         png(GFX / f"{name}.png", [[1 if c == "#" else 0 for c in r] for r in art])
+    hunter = [[1 if c == "#" else 0 for c in r] for r in HUNTER]
+    png(GFX / "hunter_r.png", hunter)
+    png(GFX / "hunter_l.png", [list(reversed(r)) for r in hunter])
     print(f"gfx: {len(gl)} tiles, the sub, the hunter, a gem, a decoy")
 
 

@@ -19,7 +19,8 @@
 ;               rock stops it; through a screen's edge to the next; picks
 ;               up prizes, returns them at the surface (s_event)
 ;   son_ping    a ping from (s_ox, s_oy): 64 rays, turned by the trig block,
-;               and when the ring will reach each prize on the screen (LEN)
+;               and when the ring will reach each prize on the screen and
+;               the hunter (LEN)
 ;   son_tick    a frame: the rays step on (lighting what they reach, s_hits
 ;               the walls), and the fade dims a row every other frame
 ;   son_hud     the status line (row 23)
@@ -593,15 +594,6 @@ sm_cellat
     beq sm_prize
     cmp #SH_SURF
     bne sm_out
-    ; (the surface: the decoys restocked)
-    lda d_left
-    cmp #DECOYS
-    beq sm_surf
-    lda #DECOYS
-    sta d_left
-    lda #4
-    sta s_event
-sm_surf
     lda s_held
     beq sm_out
     clc
@@ -836,6 +828,38 @@ sp_step
 sp_pnext
     dey
     bpl sp_prize
+    ; and the hunter, if it's in the screen: the ring's step that reaches it
+    lda #$FF
+    sta h_pstep
+    lda h_onscr
+    beq sp_out
+    lda h_x
+    sec
+    sbc s_ox
+    sta s_t0
+    lda #0
+    sbc #0
+    asl s_t0
+    rol
+    sta MU_X+1
+    lda s_t0
+    sta MU_X
+    lda h_y
+    sec
+    sbc s_oy
+    sta MU_Y
+    lda #0
+    sbc #0
+    sta MU_Y+1
+    lda MU_LEN+1
+    bne sp_out
+    lda MU_LEN
+    lsr
+    lsr
+    clc
+    adc #1
+    sta h_pstep
+sp_out
     rts
 
 son_tick
@@ -874,6 +898,14 @@ st_pr
 st_prn
     dey
     bpl st_pr
+    ; the ring reaching the hunter (still in the screen): it shows
+    lda h_pstep
+    cmp s_dist
+    bne st_nh
+    lda h_onscr
+    beq st_nh
+    jsr hun_spot
+st_nh
     ldx #0
 st_ray
     lda rxh,x
@@ -1125,6 +1157,8 @@ hun_spot
     sta h_blipx
     lda h_y
     sta h_blipy
+    lda h_face
+    sta h_blipf
     lda #BLIP_T
     sta h_blipt
     lda h_seen

@@ -7,9 +7,11 @@
 -- held) wakes it: the chase (the hunt's music), and it reaches the sub. And
 -- the music: the theme on the title, the dive in the shallows (bass and
 -- hats: mask $22). Prints each check and "result <passed> <of>".
+-- Also: it's seen up close (3 cells, no ping, no engine), a ping's ring
+-- shows it, and a spent decoy comes back aboard.
 -- RAM: s_scr $27D8, h_wx $27E3, h_wy $27E4, h_dir $27E5, h_prog $27E6,
 -- h_n $27E7, h_mode $27E8, h_state $27ED (0 wander 1 chase 2 ambush),
--- h_blipt $27F1, h_scr $27F3; d_left $7020, d_on $7021; gover (BASIC's k)
+-- h_blipt $27F1, h_scr $27F3; d_left $7050, d_on $7051 [3]; gover (BASIC's k)
 -- $F0; the music player's mus_on $7100, mus_mask $7102, mus_cur $7183.
 local fields = {}
 for tag, port in pairs(manager:machine():ioport().ports) do
@@ -81,7 +83,7 @@ local function put_hunter(mm, x, y)
   mm:write_u8(0x27E6, 0); mm:write_u8(0x27E8, 0); mm:write_u8(0x27ED, 0); mm:write_u8(0x27E7, 20)
 end
 local f, step, t0, h0x, h0y = 0, "title", 0, 0, 0
-local heard, near, waited, struck, hunted, blip = false, false, false, false, false, false
+local heard, near, waited, struck, hunted, blip, pinged = false, false, false, false, false, false, false
 emu.register_frame_done(function()
   f = f + 1
   local mm, held = m(), {}
@@ -110,7 +112,7 @@ emu.register_frame_done(function()
     -- 20-30 cells from the decoy by water
     if dt < 4 then held["P1 Button 2"] = true end
     if dt == 10 then
-      check("a decoy dropped", mm:read_u8(0x7020) == 2 and mm:read_u8(0x7021) == 1)
+      check("a decoy dropped", mm:read_u8(0x7050) == 2 and (mm:read_u8(0x7051) + mm:read_u8(0x7052) + mm:read_u8(0x7053)) == 1)
       mm:write_u8(0x27E2, (ay // SH) * COLS + ax // SW)
       mm:write_u8(0x27C4, (ax % SW) * 4 + 2); mm:write_u8(0x27C6, (ay % SH) * 8 + 4)
       for a = 0x27C7, 0x27CA do mm:write_u8(a, 0) end
@@ -129,7 +131,22 @@ emu.register_frame_done(function()
       if not heard then check("the hunter hears the decoy", false) end
       if not near then check("it goes to the decoy", false) end
     end
-    if dt > 900 and mm:read_u8(0x7021) == 0 then go("near") end
+    if dt > 900 and mm:read_u8(0x7051) + mm:read_u8(0x7052) + mm:read_u8(0x7053) == 0 then
+      check("the spent decoy comes back aboard", mm:read_u8(0x7050) == 3)
+      go("close")
+    end
+  elseif step == "close" then
+    -- up close: the sub at the start, the hunter 3 cells off, held still
+    if dt == 1 then
+      mm:write_u8(0x27E2, (sy // SH) * COLS + sx // SW)
+      mm:write_u8(0x27C4, (sx % SW) * 4 + 2); mm:write_u8(0x27C6, (sy % SH) * 8 + 4)
+      for a = 0x27C7, 0x27CA do mm:write_u8(a, 0) end
+      mm:write_u8(0x27F1, 0)
+    end
+    if dt >= 4 and dt < 60 then put_hunter(mm, sx + 3, sy); mm:write_u8(0x27E7, 255) end
+    if dt == 40 then check("it's seen up close (no ping, no engine)", mm:read_u8(0x27F1) > 0); snap() end
+    if dt == 60 then put_hunter(mm, 0, 0); mm:write_u8(0x27E7, 255) end
+    if dt == 140 then go("near") end
   elseif step == "near" then
     -- the sub back at the start, the hunter near it; a ping
     if dt == 1 then
@@ -137,9 +154,9 @@ emu.register_frame_done(function()
       mm:write_u8(0x27C4, (sx % SW) * 4 + 2); mm:write_u8(0x27C6, (sy % SH) * 8 + 4)
       for a = 0x27C7, 0x27CA do mm:write_u8(a, 0) end
     end
-    if dt == 4 then put_hunter(mm, hx, hy); heard = false end
+    if dt == 4 then put_hunter(mm, hx, hy); heard = false; mm:write_u8(0x27F1, 0) end
     if dt >= 30 and dt < 34 then held["P1 Button 1"] = true end
-    if dt > 34 and mm:read_u8(0x27F1) > 0 and not blip then blip = true; snap() end
+    if dt == 34 then pinged = true end
     if dt > 34 and not heard and mm:read_u8(0x27ED) ~= 0 then
       -- heard: an ambush, forced
       heard = true; mm:write_u8(0x27ED, 2); mm:write_u8(0x27E7, 11)
@@ -163,7 +180,7 @@ emu.register_frame_done(function()
       if not waited then check("it stops short and waits", false) end
       if not struck then check("the engine wakes it: it strikes", false) end
       if not hunted then check("the hunt's music", false) end
-      check("a ray or the glow shows it (the blip)", blip or mm:read_u8(0x27F1) > 0)
+      if not blip then check("the ping's ring shows it", false) end
       check("it reaches the sub", true)
       print(string.format("frame %d: caught", f)); snap()
       print(string.format("result %d %d", pass, total)); manager:machine():exit()
@@ -173,6 +190,10 @@ emu.register_frame_done(function()
       check("it reaches the sub", false)
       print(string.format("result %d %d", pass, total)); manager:machine():exit()
     end
+  end
+  -- (after the near ping, whatever the step: the ring shows it)
+  if pinged and not blip and mm:read_u8(0x27F1) > 0 then
+    blip = true; check("the ping's ring shows it", true); snap()
   end
   for name, field in pairs(fields) do
     if name:match("^P1 ") then field:set_value(held[name] and 1 or 0) end

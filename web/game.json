@@ -31,7 +31,7 @@
   "about": [
     "A small submarine in pitch-black underwater caves. The map is invisible: press fire and a sonar ping casts rays outward, and the walls they hit glow for a moment and fade. Dive from the surface, find the prizes hidden through the caves, and bring them back up.",
     "Built for the AstroCart: its math unit turns each ping's rays, its RAM carries the sound through the water to whatever is listening, and its two POKEY chips play music that builds as you go deeper, and changes when you've been heard.",
-    "A prototype: 4 x 3 caves and 8 prizes, one hunter that chases or lies in ambush, and decoys to fool it. This page follows the repository's main branch; <a href=\"https://github.com/jasonfrowe/Sonar_7800/blob/main/docs/DESIGN.md\">the design</a> says where it's going."
+    "A prototype: 4 x 3 caves and 8 prizes, a red sub that chases or lies in ambush, and decoys to fool it. This page follows the repository's main branch; <a href=\"https://github.com/jasonfrowe/Sonar_7800/blob/main/docs/DESIGN.md\">the design</a> says where it's going."
   ],
   "repo": "https://github.com/jasonfrowe/Sonar_7800",
   "image": "docs/sonar_title.png"

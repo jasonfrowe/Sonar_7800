@@ -23,8 +23,9 @@ black. The sound does most of the work, which plays to POKEY.
 | **Passive sonar** | Hold button 2 to listen: the bearings of nearby noises, without making one. |
 | **The hunter** | Blind, hunts by sound: slow while searching. Hearing you, it either chases, fast and noisy (you hear its clicks, and the hunt's music), or lies in ambush, silent, a few cells short of where you were. |
 | **The engine** | Holding the stick runs the engine: the walls right round the sub glow, and anything within a few cells shows; but a hunter that near hears it, and strikes. Let go and you drift silent, and blind. |
-| **Prizes** | Gold gems: a ping's ring always shows the prizes it reaches, through rock or not. |
-| **Countermeasures** | Decoys (button 2): dropped where the sub is, they ping four times, lighting the walls round them and drawing the hunter. Three a dive, restocked at the surface. More to come. |
+| **Prizes** | Gold gems: a ping's ring always shows the prizes it reaches, through rock or not, and the engine's glow shows the ones close by. |
+| **The hunter, seen** | A red sub, facing the way it swims: a ping's ring always shows it (in the sub's screen), and within a few cells it's always seen, the blip following it. |
+| **Countermeasures** | Decoys (button 2): lent, not used up. Each pings for about 10 seconds where it was dropped (in its screen, whether the sub's there or not), lighting the walls round it and drawing the hunter; then it's spent and the sub has another. Three aboard, up to three out at once. More to come. |
 | **The world** | Interconnected caves, a screen each, joined where the water reaches a screen's edge: a big world to explore (flip-screen). Hand-made, drawn as text. |
 | **Cartridge** | 128K SuperGame with 16K of RAM at $4000 (the AstroCart does SuperGame with RAM up to 512K) and two POKEYs ($0450, $0440; the music plays on one too): the RAM is the sound field; banks 1-6 the world's screens ($8000, switched); bank 7 the music and its player; bank 8 the code and the graphics ($C000, fixed). |
 | **Music** | A theme on the title; one dive song whose voices open as the sub goes deeper; a hunt song once the hunter has heard the sub, its voices opening as the hunter closes in. |
@@ -65,7 +66,8 @@ surface (a wave, always lit: it's daylight) and solid rock (never drawn).
 own). Entering a screen gives each prize there not yet taken a slot (up to
 4). A ping works out, with the trig block's LEN, how far from it each prize
 is, in the ring's steps; when the ring gets there the gem shows for PRIZE_T
-frames, through rock or not, with a ting.
+frames, through rock or not, with a ting. The engine's glow shows the
+prizes within a few cells too (as it lights the walls).
 
 **Brightness is dot density.** 320A has one colour per object, and a map
 row is one object, so a cell's brightness is its tile: 3 a thick solid
@@ -127,11 +129,19 @@ to 1) and shows the hunter within a few cells; a hunter within 7 cells (as
 the crow flies) hears it and strikes, fast, out of an ambush with a sting.
 Drifting (the stick let go) is silent, and dark.
 
-**Decoys** (`asm/decoy.asm`): button 2 drops one where the sub is (one at a
-time, three a dive, restocked at the surface). 45 frames on it pings, four
-times, 90 frames apart: the rays go out from it (son_ping takes its origin,
-s_ox and s_oy), lighting the walls round it, and the sound goes out from it
-as a wave, so the hunter goes after it.
+**Seeing the hunter.** A ping works out when its ring reaches the hunter
+(the trig block's LEN, as for the prizes), and it shows then, if it's in
+the sub's screen; within 3 cells across and 2 down of the sub it's always
+seen, the blip following it (no ping, no engine needed). It's drawn as a
+red sub facing the way it swims.
+
+**Decoys** (`asm/decoy.asm`): lent, not used up. Button 2 drops one where
+the sub is (three aboard, up to three out at once). 45 frames on it pings,
+six times, 100 frames apart (about 10 seconds), in its own screen whether
+the sub's there or not: the rays go out from it (son_ping takes its
+origin, s_ox and s_oy), lighting the walls round it, and the sound goes out
+from it as a wave, so the hunter goes after it. Then it's spent and back
+aboard.
 
 ## Music
 
@@ -216,4 +226,5 @@ screens' worth more) it becomes a window round the sub.
 | `$7000-$701B` | the wave's state, the hunter's, the music's bank switch, son_solid's |
 | `$7019-$702B` | the hunter's ambush and engine, decoys, a ping's origin |
 | `$7030-$7043` | the prizes in the sub's screen (gems: places, timers, ids, ring steps) |
+| `$7050-$706E` | the decoys (three), the hunter's facing and ping step |
 | `$7100-$7183` | the music player |

@@ -19,8 +19,10 @@
 ; The sub's engine (the stick held: hun_engine) lights the walls right round
 ; it and shows anything within a few cells, and a hunter near enough hears
 ; it: it strikes (the chase, faster still; s_event 10 out of an ambush).
-; The sub only sees it in a ping or in the engine's glow: a blip
-; (h_blipx, h_blipy, hun_spot in sonar.asm) where it was. On the sub's
+; The sub sees it when a ping's ring reaches it (son_ping works out when),
+; and whenever it's within a few cells (NEAR_X, NEAR_Y: the blip follows
+; it): a red sub, facing the way it swims (h_blipx, h_blipy, h_blipf;
+; hun_spot in sonar.asm). On the sub's
 ; screen, touching the sub is the end (s_event 5).
 ;
 ; This file is bank 7's (with the music): it only uses the RAM and bank 8,
@@ -63,6 +65,11 @@ h_wait   = $7018   ; frames a hunt has had no way down the wave
 h_len    = $7019   ; the straight line to the sub, in cells (hun_len)
 h_amb    = $701C   ; an ambush's cell-times waited
 h_eng    = $701D   ; frames to the engine's next glow
+h_blipf  = $706C   ; the way the blip faces (0 right, 1 left)
+h_face   = $706D   ; the way the hunter faces
+h_pstep  = $706E   ; the ping's ring step that reaches it ($FF: none)
+NEAR_X   = 3       ; cells: within these of the sub it's always seen
+NEAR_Y   = 2
 h_dist   = $27FA   ; cells to the target (a walk: x + y)
 h_onscr  = $27FB   ; 1 while it's in the sub's screen
 h_dcx    = $27FC   ; the cell it's drawn in (for the rays)
@@ -103,6 +110,10 @@ hun_init
     sta h_onscr
     sta h_heard
     sta h_eng
+    sta h_face
+    sta h_blipf
+    lda #$FF
+    sta h_pstep
     lda #N_WANDER
     sta h_n
     jmp hu_target
@@ -215,6 +226,17 @@ sh_noblip
     sta h_wy
 hu_ch
     jsr hu_choose
+    ; facing the way it swims (up and down: as it was)
+    lda h_dir
+    cmp #1
+    bne hu_nfr
+    lda #0
+    sta h_face
+hu_nfr
+    cmp #3
+    bne hu_pos
+    lda #1
+    sta h_face
 hu_pos
     ; its screen and cell
     ldx h_wy
@@ -310,6 +332,36 @@ hu_drawn
     lda #6
     sta s_event
 hu_on
+    ; within a few cells of the sub: seen (the blip follows it)
+    lda s_subx
+    lsr
+    lsr
+    sta s_t0
+    lda h_dcx
+    sec
+    sbc s_t0
+    bcs hu_nx
+    eor #$FF
+    adc #1
+hu_nx
+    cmp #NEAR_X+1
+    bcs hu_touch
+    lda s_suby
+    lsr
+    lsr
+    lsr
+    sta s_t0
+    lda h_dcy
+    sec
+    sbc s_t0
+    bcs hu_ny
+    eor #$FF
+    adc #1
+hu_ny
+    cmp #NEAR_Y+1
+    bcs hu_touch
+    jsr hun_spot
+hu_touch
     ; touching the sub?
     lda h_x
     sec
@@ -748,6 +800,43 @@ he_rnext
     ldx s_t2
     dex
     bpl he_row
+    ; the prizes in the glow show
+    ldy #3
+he_prz
+    lda p_id,y
+    cmp #$FF
+    beq he_pnext
+    lda p_x,y
+    lsr
+    lsr
+    sec
+    sbc s_cx
+    bcs he_px
+    eor #$FF
+    adc #1
+he_px
+    cmp #NEAR_X+1
+    bcs he_pnext
+    lda p_y,y
+    lsr
+    lsr
+    lsr
+    sec
+    sbc s_cy
+    bcs he_py
+    eor #$FF
+    adc #1
+he_py
+    cmp #NEAR_Y+1
+    bcs he_pnext
+    lda p_t,y
+    cmp #30
+    bcs he_pnext
+    lda #30
+    sta p_t,y
+he_pnext
+    dey
+    bpl he_prz
     ; the hunter, if it's in the glow
     lda h_onscr
     beq he_hear

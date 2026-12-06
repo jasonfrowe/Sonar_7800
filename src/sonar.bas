@@ -70,12 +70,13 @@
  dim hstate = $27ED
  dim hlen = $7019
  dim musmask = $7102
- dim dleft = $7020
- dim don = $7021
- dim dscr = $7022
- dim dx = $7023
- dim dy = $7024
- dim dflash = $7029
+ dim dleft = $7050
+ dim don = $7051
+ dim dscr = $7054
+ dim dx = $7057
+ dim dy = $705A
+ dim dflash = $7069
+ dim hblipf = $706C
  dim sscr = $27D8
  dim px = $7030
  dim py = $7034
@@ -117,7 +118,7 @@ start
  rem ** P2: warnings and the hunter (red)
  P0C2 = $C8
  P1C2 = $0E
- P2C2 = $34
+ P2C2 = $46
  rem ** P3: the prizes (gold), P4: the decoy (cyan)
  P3C2 = $1C
  P4C2 = $AC
@@ -218,7 +219,7 @@ end
  tmp = frm & 2
  if hblipt < 20 && tmp then goto drawn
  tmp = hblipx - 4 : sy = hblipy - 4
- plotsprite hunter 2 tmp sy
+ if hblipf then plotsprite hunter_l 2 tmp sy else plotsprite hunter_r 2 tmp sy
 drawn
  rem ** the prizes the ring has reached (gold, flickering as they fade)
  for slot = 0 to 3
@@ -229,13 +230,15 @@ drawn
  plotsprite gem 3 tmp sy
 drawp
  next
- rem ** the decoy, in its screen: a dim blink, bright as it pings
- if don = 0 || dscr <> sscr then goto drawd
+ rem ** the decoys out in this screen: a dim blink, bright as they ping
+ for slot = 0 to 2
+ if don[slot] = 0 || dscr[slot] <> sscr then goto drawd
  tmp = frm & 16
- if dflash = 0 && tmp then goto drawd
- tmp = dx - 2 : sy = dy - 4
+ if dflash[slot] = 0 && tmp then goto drawd
+ tmp = dx[slot] - 2 : sy = dy[slot] - 4
  plotsprite decoy 4 tmp sy
 drawd
+ next
  drawscreen
  if switchreset then goto title
  goto gameloop
@@ -247,7 +250,7 @@ caught
  tmp = subx - 4 : sy = suby - 4
  if sface then plotsprite sub_l 1 tmp sy else plotsprite sub_r 1 tmp sy
  jj = frm & 4
- if jj then plotsprite hunter 2 tmp sy
+ if jj then plotsprite hunter_r 2 tmp sy
  drawscreen
  if switchreset then goto title
  if !joy0fire1 then fireheld = 0
@@ -281,7 +284,7 @@ end
  if sevent = 6 then dread = 90
  if sevent = 7 then sting = 40
  if sevent = 8 then chirp = 6
- if sevent = 9 && dscr = sscr then pingv = 6 : pingf = 3
+ if sevent = 9 then pingv = 6 : pingf = 3
  if sevent = 10 then sting = 40 : dread = 60
  sevent = 0
  return
@@ -425,6 +428,7 @@ end
  incgraphic gfx/menufont.png 320A
  incgraphic gfx/sub_r.png 320A
  incgraphic gfx/sub_l.png 320A
- incgraphic gfx/hunter.png 320A
+ incgraphic gfx/hunter_r.png 320A
+ incgraphic gfx/hunter_l.png 320A
  incgraphic gfx/gem.png 320A
  incgraphic gfx/decoy.png 320A

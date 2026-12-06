@@ -123,17 +123,29 @@ emu.register_frame_done(function()
       if gem then check("the ping's ring shows the prize (its gem)", true); snap() end
     end
     if dt == 100 and not gem then check("the ping's ring shows the prize (its gem)", false) end
-    if dt == 101 then mm:write_u8(0x27C4, (px % SW) * 4 + 2); mm:write_u8(0x27C6, (py % SH) * 8 + 4) end
-    if dt == 107 then
+    -- the engine's glow: the sub 3 cells from the prize (its gem dark again),
+    -- the stick held away from it
+    if dt == 220 then
+      mm:write_u8(0x27C4, (px % SW - 3) * 4 + 2); mm:write_u8(0x27C6, (py % SH) * 8 + 4)
+      for a = 0x27C7, 0x27CA do mm:write_u8(a, 0) end
+    end
+    if dt > 220 and dt < 236 then held["P1 Left"] = true end
+    if dt == 240 then
+      local lit = false
+      for k = 0, 3 do if mm:read_u8(0x7038 + k) > 0 then lit = true end end
+      check("the engine's glow shows a prize close by", lit)
+    end
+    if dt == 241 then mm:write_u8(0x27C4, (px % SW) * 4 + 2); mm:write_u8(0x27C6, (py % SH) * 8 + 4) end
+    if dt == 247 then
       check("a prize picked up", mm:read_u8(0x27DB) == 1)
       mm:write_u8(0x27E2, scr0)
     end
-    if dt == 111 then mm:write_u8(0x27C4, (fx % SW) * 4 + 2); mm:write_u8(0x27C6, fy * 8 + 4) end
-    if dt == 117 then
+    if dt == 251 then mm:write_u8(0x27C4, (fx % SW) * 4 + 2); mm:write_u8(0x27C6, fy * 8 + 4) end
+    if dt == 257 then
       check("returned at the surface", mm:read_u8(0x27DC) == 1 and mm:read_u8(0x27DB) == 0)
       snap(); mm:write_u8(0x27E2, pscr)
     end
-    if dt == 123 then
+    if dt == 263 then
       check("the prize stays gone", mm:read_u8(0x2200 + (py % SH) * 40 + px % SW) == 0)
       print(string.format("frame %d: %d passages between screens", f, #crossings))
       ci = 0; go("cross")

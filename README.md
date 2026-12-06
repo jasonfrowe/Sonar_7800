@@ -17,9 +17,10 @@ an Atari 7800 emulator with the AstroCart's math unit.
 interconnected caves, find the 8 prizes and bring them back up. The stick
 runs the engine (it lights the walls right round you, and it's heard);
 button 1 pings (the ring lights the walls and shows the gold prizes, and
-it's heard farther); button 2 drops a decoy. Something hunts by sound,
-chasing noisily or lying in ambush, and the music builds as you go deeper
-and when you've been heard. See [docs/DESIGN.md](docs/DESIGN.md).
+it's heard farther); button 2 drops a decoy, which pings from where it lies
+for a while and then comes back to you. A red sub hunts by sound, chasing
+noisily or lying in ambush, and the music builds as you go deeper and when
+you've been heard. See [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Why the math unit
 
@@ -55,7 +56,7 @@ branch has the math unit and its trig block.
 | `src/asm/sonar.asm` | The screen's tile map and loader, the sub, the ping's rays, the fade, the prizes, the status line |
 | `src/asm/wave.asm` | Sound that travels through the water: the sound field (the cart's RAM), the wave |
 | `src/asm/hunter.asm` | The hunter: swims the whole world, hears a wave, chases or lies in ambush; the engine's glow and noise |
-| `src/asm/decoy.asm` | Decoys: dropped, they ping from where they lie |
+| `src/asm/decoy.asm` | Decoys: dropped, they ping from where they lie, then come back aboard |
 | `src/asm/waveinit.asm` | The sound field's start (from the world's banks) |
 | `src/asm/sound.asm` | The POKEY music player (from Man Yells at Cloud and Cosmic Arc II), in bank 7 |
 | `src/gen/music.asm` | The songs, made by `tools/music.py` (`tools/musicgen`): the theme, the dive, the hunt |
