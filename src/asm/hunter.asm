@@ -112,7 +112,7 @@ b_xs     = $70E0   ; [4] the bearing's dots (160ths, lines), round the sub
 b_ys     = $70E4   ; [4]
 b_n      = $70E8   ; how many: the nearer the hunter, the more (1-4)
 BEAR_T   = 90      ; frames the bearing shows
-N_SEARCH = 12      ; frames a cell, roaming to the next screen
+N_SEARCH = 9       ; frames a cell, roaming to the next screen
 N_TRACK  = 9       ; frames a cell, tracking the engine (slower than the sub)
 TRACK_FIX = 32     ; frames between its fixes on the engine
 LOST_T   = 120     ; frames of the engine off and the trail's lost
@@ -142,6 +142,7 @@ ENGINE_T = 8       ; frames between the engine's glows
 HEAR     = 48      ; cells: how far a ping carries (by the way through)
 BLIP_T   = 60      ; frames a blip shows
 FOLLOW_MAX = 250   ; cells along a wall before it gives up on the target
+DRIFT_P  = 128     ; (of 256) roaming, its next screen the way to the sub's
 HUNTER_FAR = 5     ; screens (columns + rows) from the sub its start is, at
                    ; least: a random one
 MU_N     = $0434   ; the divider: N / D = Q
@@ -835,6 +836,67 @@ hun_hearsub
     jsr hun_len
     jmp hun_hear
 
+; the sub's ping (not a decoy's): the hunter a screen nearer the sub (the
+; longer way, columns or rows), at open water there, roaming (then it hears
+; the ping from there); not into the sub's screen, and not if there's no
+; water found. Every water cell of the cave is in reach (tools/rooms.py)
+hun_closer
+    lda h_scr
+    cmp s_scr
+    beq hc_no
+    tax
+    lda s_sx
+    sec
+    sbc scr_c,x
+    sta s_cx           ; columns to go (signed)
+    bpl hc_ca
+    eor #$FF
+    clc
+    adc #1
+hc_ca
+    sta s_t0
+    lda s_sy
+    sec
+    sbc scr_r,x
+    sta s_cy           ; rows to go
+    bpl hc_ra
+    eor #$FF
+    clc
+    adc #1
+hc_ra
+    cmp s_t0
+    bcc hc_col
+    ; a row nearer
+    lda s_cy
+    bmi hc_up
+    txa
+    clc
+    adc #WORLD_COLS
+    bne hc_to
+hc_up
+    txa
+    sec
+    sbc #WORLD_COLS
+    jmp hc_to
+hc_col
+    lda s_cx
+    bmi hc_left
+    inx
+    txa
+    bne hc_to
+hc_left
+    dex
+    txa
+hc_to
+    cmp s_scr
+    beq hc_no
+    sta s_ray
+    jsr hr_place
+    bcc hc_no
+    jmp hr_got
+hc_no
+    rts
+
 ; the sub's world cell (h_t0, h_t1), and h_len: the straight line from the
 ; hunter to it, in cells (the trig block's LEN; 255 for 255 and up)
 hun_len
@@ -1296,7 +1358,16 @@ hn_move
     ; toward a far sound
     lda h_goal
     cmp #$FF
+    bne hn_far
+    ; (none: now and then toward the sub, even silent, DRIFT_P in 256)
+    lda MU_RND
+    cmp #DRIFT_P
+    bcs hn_rand
+    lda s_scr
+    cmp h_scr
+    bne hn_goal
     beq hn_rand
+hn_far
     cmp h_scr
     bne hn_goal
     lda #$FF           ; (there: the goal's done)

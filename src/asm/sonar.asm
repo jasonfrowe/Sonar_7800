@@ -967,8 +967,8 @@ ff_built
     jsr dec_tick
     jmp mus_out
 far_ping
-    ; the sub's ping: the rays from it, and its sound (and the silence the
-    ; hunter waits on, broken)
+    ; the sub's ping: the rays from it, the hunter a screen nearer, and its
+    ; sound (and the silence the hunter waits on, broken)
     lda #0
     sta q_t
     lda s_subx
@@ -977,6 +977,7 @@ far_ping
     sta s_oy
     jsr mus_in
     jsr son_ping
+    jsr hun_closer
     jsr hun_hearsub
     jmp mus_out
 far_hud

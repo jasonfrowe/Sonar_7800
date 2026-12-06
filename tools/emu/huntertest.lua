@@ -130,6 +130,7 @@ local f, step, t0, h0x, h0y = 0, "title", 0, 0, 0
 local heard, near, waited, struck, hunted, blip, pinged = false, false, false, false, false, false, false
 local lost, again, freed, calm = false, false, false, false
 local tfree = 0
+local hs0 = 0
 emu.register_frame_done(function()
   f = f + 1
   local mm, held = m(), {}
@@ -147,6 +148,15 @@ emu.register_frame_done(function()
     end
   elseif step == "ping1" then
     if dt < 4 then held["P1 Button 1"] = true end
+    -- the ping pulls it a screen nearer (columns plus rows)
+    local function apart(a, b) return math.abs(a % COLS - b % COLS) + math.abs(a // COLS - b // COLS) end
+    if dt == 1 then hs0 = mm:read_u8(0x27F3) end
+    if dt == 10 then
+      local s0, s1, sub = hs0, mm:read_u8(0x27F3), mm:read_u8(0x27D8)
+      check(string.format("the ping pulls it a screen nearer (%d to %d screens off)", apart(s0, sub), apart(s1, sub)), apart(s1, sub) == apart(s0, sub) - 1)
+      local hx2, hy2 = hunter_x(mm), mm:read_u8(0x27E4)
+      check("into open water", swim(hx2, hy2))
+    end
     if dt > 4 and dt < 300 and mm:read_u8(0x27ED) ~= 0 then heard = true end
     if dt == 300 then
       check("a ping from the start isn't heard", not heard)
@@ -154,8 +164,17 @@ emu.register_frame_done(function()
     end
     if dt == 400 then
       check("it wanders", hunter_x(mm) ~= h0x or mm:read_u8(0x27E4) ~= h0y)
-      go("decoy")
+      go("pingnext")
     end
+  elseif step == "pingnext" then
+    -- the hunter in the next screen: a ping doesn't pull it into the sub's
+    if dt == 1 then put_hunter(mm, ax, ay) end
+    if dt >= 10 and dt < 14 then held["P1 Button 1"] = true end
+    if dt == 16 then
+      check("next door, the ping doesn't pull it into the sub's screen", mm:read_u8(0x27F3) == (ay // SH) * COLS + ax // SW)
+      put_hunter(mm, 0, 0); mm:write_u8(0x27E7, 255)
+    end
+    if dt == 40 then go("decoy") end
   elseif step == "decoy" then
     -- a decoy at the start; the sub off to the next screen; the hunter
     -- 20-30 cells from the decoy by water

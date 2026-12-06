@@ -186,13 +186,21 @@ red sub facing the way it swims.
 
 **Its states** (`asm/hunter.asm`): 0 roaming, 1 the chase, 2 an ambush, 3
 tracking the engine, 4 listening.
-- **Roaming.** Screen to screen: next, the neighbouring screen it saw
-  longest ago (a visit stamp per screen), or the way toward a far sound
-  (h_goal); its way there a search wave (`wave_search`: a wave from the
+- **Roaming.** Screen to screen (9 frames a cell): next, the way toward a
+  far sound (h_goal); else, half the time (DRIFT_P), the way toward the
+  sub's screen, even with the sub silent (so silence slows it, but it
+  comes); else the neighbouring screen it saw longest ago (a visit stamp
+  per screen); its way there a search wave (`wave_search`: a wave from the
   cell that isn't a sound, all of it as far as 120 cells, so wherever the
   hunter goes in it the way's there; done without reaching the hunter,
   it's a miss and it picks another target). It pings as it comes into a screen if the sub hasn't pinged for
   5 seconds (QUIET_T), and every 5 seconds while the sub's quiet.
+- **The sub's ping pulls it.** Each ping of the sub's (not a decoy's)
+  puts the hunter a screen nearer (the longer way, columns or rows), at
+  open water there (`hun_closer`: 16 tries, as a decoy's respawn), roaming
+  (then it hears the ping from there, if it's near enough). Never into the
+  sub's screen: next door, it stays. Every water cell of the cave is in
+  reach, so it's never cut off. Pinging away, it's on you in a few pings.
 - **A ping heard** (a fresh wave reaching it: an old wave's distances stay
   in the field but aren't heard after WAVE_FRESH frames): a coin toss, the
   chase or the ambush, as before. **Too far to follow** (48 cells as the
@@ -219,8 +227,9 @@ tracking the engine, 4 listening.
   screen you can outrun it; in it, it's on you.
 
 `tools/test_sweep.sh`: a dive with no input, and the hunter roams, pinging,
-and finds the sub, the air kept full so the time is the search's (6 x 4:
-172 seconds, 11 screens; 10 x 10: 578 seconds, 37 screens, 148 pings).
+and finds the sub, the air kept full so the time is the search's, within
+15 minutes (cave 0427, the hunter starting 15 screens off: 699 seconds,
+53 screens, 177 pings).
 
 **Air.** AIR_MAX (250) units, one every 144 frames: 10 minutes (room to ping,
 get lost and find the way back). The surface

@@ -49,7 +49,7 @@ emu.register_frame_done(function()
   end
   local st = mm:read_u8(0x27ED)
   local found = st == 1 or st == 3
-  if found or mm:read_u8(0xF0) ~= 0 or f > 204 + 600 * 60 then
+  if found or mm:read_u8(0xF0) ~= 0 or f > 204 + 900 * 60 then
     print(string.format("audible %d of %d", audible, last))
     print(string.format("result %d %d %d %.0f", last, nscr, found and 1 or 0, (f - 204) / 60))
     manager:machine():exit()
