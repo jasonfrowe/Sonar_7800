@@ -10,7 +10,7 @@
 ; ways: on its paths it never sticks.
 ;
 ; It sees the sub when that same walk from it gets to the sub (within
-; VIS_MAX cells): then it comes straight for it (the chase, state 1),
+; VIS_MAX cells; the sub still, within VIS_STILL as the crow flies): then it comes straight for it (the chase, state 1),
 ; remembering each step (n_bc), slower than the sub flat out, so the sub
 ; can get away. So what it sees, it can reach, and it's never off its paths
 ; for long.
@@ -18,7 +18,8 @@
 ; Like a ghost, it has a place it makes for (n_tx...): where it last knew
 ; the sub was. Out of sight in the chase, that's where it last saw it; the
 ; sub's ping tells it anew (only that: it isn't moved), as do the engine
-; heard near, or its own ping finding the sub in its screen. It goes room to room to the place's room, tours its paths
+; heard near (ENGINE_HEAR), or its own ping finding the sub, moving, in its
+; screen. It goes room to room to the place's room, tours its paths
 ; there (out to each opening's mouth and back and to each lookout: from them
 ; it sees all the room) until it sees the place, and goes straight to it;
 ; nothing there, it patrols.
@@ -73,8 +74,10 @@ h_eng    = $701D   ; frames to the engine's next glow
 h_blipf  = $706C   ; the way the blip faces (0 right, 1 left)
 h_face   = $706D   ; the way the hunter faces
 h_pstep  = $706E   ; the ping's ring step that reaches it ($FF: none)
-NEAR_X   = 3       ; cells: within these of the sub it's always seen
-NEAR_Y   = 2
+NEAR_X   = 3       ; cells: within these of the sub a prize shows in the
+NEAR_Y   = 2       ; engine's glow
+SEE_X    = 6       ; and the hunter's always seen
+SEE_Y    = 4
 q_t      = $706F   ; how long the sub's been silent, in 8-frame steps (to 255)
 q_c      = $7070   ; frames to the next step
 h_ptimer = $7071   ; [2] frames to its next ping
@@ -111,9 +114,10 @@ N_PATROL = 10      ; frames a cell: patrolling
 N_HUNT   = 8       ; making for a place (where the sub was, a decoy)
 N_CHASE  = 9       ; the chase: the sub flat out is about 6.4 frames a cell,
                    ; so it can get away
-VIS_MAX  = 40      ; cells: how far it sees (its walk to the sub)
-DRIFT_P  = 16      ; (of 256) patrolling, its next room the sub's
-ENGINE_HEAR = 7    ; cells: how near the engine is heard
+VIS_MAX  = 40      ; cells: how far it sees the sub moving (its walk to it)
+VIS_STILL = 12     ; and the sub still (the stick let go): as the crow flies
+DRIFT_P  = 8       ; (of 256) patrolling, its next room the sub's
+ENGINE_HEAR = 3    ; cells: how near the engine is heard
 ENGINE_T = 8       ; frames between the engine's glows
 BLIP_T   = 60      ; frames a blip shows
 HUNTER_FAR = 5     ; screens (columns + rows) from the sub its start is, at
@@ -329,7 +333,7 @@ hu_drawn
     lda #6
     sta s_event
 hu_on
-    ; within a few cells of the sub: seen (the blip follows it)
+    ; within SEE_X, SEE_Y cells of the sub: seen (the blip follows it)
     lda s_subx
     lsr
     lsr
@@ -341,7 +345,7 @@ hu_on
     eor #$FF
     adc #1
 hu_nx
-    cmp #NEAR_X+1
+    cmp #SEE_X+1
     bcs hu_touch
     lda s_suby
     lsr
@@ -396,8 +400,14 @@ hu_choose
     ; the sub, near enough and seen: straight for it, and where it's seen is
     ; where it was last
     jsr hun_len
+    ldx #VIS_MAX+1
+    lda s_joy
+    bne hc_far
+    ldx #VIS_STILL+1
+hc_far
+    stx n_w
     lda h_len
-    cmp #VIS_MAX+1
+    cmp n_w
     bcs hc_nsub
     lda h_t0
     sta gt_x
@@ -1233,13 +1243,16 @@ hn_bn
     rts
 hn_there
     ; the sub's screen: its rays light the walls round it, it shows itself,
-    ; and (unless it's after a decoy) where the sub is, it makes for
+    ; and (unless it's after a decoy) where the sub is, it makes for; but a
+    ; sub still (the stick let go) is a rock among rocks to it
     lda h_x
     sta s_ox
     lda h_y
     sta s_oy
     jsr son_ping
     jsr hun_spot
+    lda s_joy
+    beq hn_out
     lda h_state
     cmp #2
     beq hn_out

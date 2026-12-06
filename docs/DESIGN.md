@@ -143,8 +143,9 @@ a frame's work) says is shortest to the room it's making for: through each
 room, in at one opening, by the hub, out at the next.
 
 **It sees the sub** when that same walk from it reaches the sub, within
-40 cells (hu_sees: VIS_MAX; in the sub's screen from the map, elsewhere
-from the rooms). Then it comes straight for it (the chase, state 1: the
+40 cells while the sub's moving (hu_sees: VIS_MAX; in the sub's screen
+from the map, elsewhere from the rooms), but the sub still (the stick let
+go) only within 12 cells as the crow flies (VIS_STILL). Then it comes straight for it (the chase, state 1: the
 hunt's music and its clicks), remembering each step (up to 96: n_bc). So
 what it sees it can reach, and it can't see through a gap it can't swim
 through. The chase is 9 frames a cell; the sub flat out is about 6.4: the
@@ -154,8 +155,9 @@ ring, the bearing, the music) can get away, or drop a decoy.
 **Like a ghost, it has a place it makes for:** where it last knew the sub
 was (n_tx). Out of sight in the chase, that's where it saw it last. The
 sub's ping tells it anew (only that: it never moves the hunter); so do
-the engine heard within 7 cells (s_event 10) and its own ping
-finding the sub in its screen. It goes room to room to the place's room,
+the engine heard within 3 cells (ENGINE_HEAR, s_event 10) and its own
+ping finding the sub in its screen, if the sub's moving (still, it's a
+rock among rocks to it). It goes room to room to the place's room,
 tours its paths there (out to each opening's mouth and back, then to each
 lookout: from them it sees all the room) until it sees the place, and
 goes straight there. Nothing there: it patrols. Off its path, it goes back
@@ -163,8 +165,8 @@ the way it came, step by step (farther than it could remember, it's put
 back at its room's hub).
 
 - **Patrolling** (state 0, 10 frames a cell): a random room, or 1 time in
-  16 (DRIFT_P) the sub's; silent, the sub can hide a while (in the tests,
-  caught from 40 seconds to past the 10 minutes of air), not for ever.
+  32 (DRIFT_P) the sub's. Silent and still, the sub's hard to find: that's
+  the point. But the prizes want pings, and wandering blind gets you lost.
 - **Making for where the sub was** (state 3, 8 frames a cell; the hunt's
   music and its clicks only once it's within 60 cells of the sub, so the
   music means it's near, not just that it heard).
@@ -182,8 +184,9 @@ bearing: red dots by the sub, pointing the way, more the nearer it is.
 
 **Seeing the hunter.** A ping works out when its ring reaches the hunter
 (the trig block's LEN, as for the prizes), and it shows then, if it's in
-the sub's screen; within 3 cells across and 2 down of the sub it's always
-seen, the blip following it (no ping, no engine needed); and in the
+the sub's screen; within 6 cells across and 4 down of the sub (SEE_X, SEE_Y)
+it's always seen, from farther than the sub's seen still, so there's time
+to flee: the blip following it (no ping, no engine needed); and in the
 engine's glow. It's drawn as a red sub facing the way it swims. Touching
 the sub ends the dive.
 
@@ -197,15 +200,15 @@ screens, both ways.
 **The tests.** `tools/test_hunter.sh`: it starts far off at a room's hub
 and patrols; a ping doesn't move it, but it makes for the sub's room (far
 off, the dive's music still); a decoy draws it and it's destroyed;
-its bearing (4 dots next door, 1 far off); seen up close; its ping finds
-the sub, it sees it and chases (the hunt's music), slower than the sub,
+its bearing (4 dots next door, 1 far off); seen up close; its ping in the
+sub's screen shows it, but the sub still isn't found; near, it sees it and chases (the hunt's music), slower than the sub,
 the ring shows it; out of sight it makes for where it saw the sub last,
 and there, nothing, patrols; in the chase a decoy's ping turns it, and
 it's destroyed; pinging every 3 seconds in one place, it comes from the
 far corner and catches the sub (about 94 seconds); never in rock, never a
-jump. `tools/test_silent.sh`: the sub silent at the start, six caves:
-caught in half of them at least within the 10 minutes of air (38 seconds
-to past 10 minutes), never in rock, never a jump. `tools/test_sweep.sh`: a
+jump. `tools/test_silent.sh`: the sub silent and still at the start, six caves,
+the 10 minutes of air: caught or not (now from about 2.5 minutes to never),
+never in rock, never a jump. `tools/test_sweep.sh`: a
 dive with no input, the air kept full: it pings screen by screen, its
 pings heard (cave 0427: 64 screens in 15 minutes, the sub not found).
 

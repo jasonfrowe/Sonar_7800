@@ -1,6 +1,6 @@
--- A silent sub can hide a while, not for ever (tools/test_silent.sh): the cave SEED,
+-- A silent sub can stay hidden (tools/test_silent.sh): the cave SEED,
 -- the sub still and silent at the start (the air kept full), the hunter
--- from its own start: it must catch the sub within LIMIT seconds. All
+-- from its own start, for LIMIT seconds or until it catches the sub. All
 -- through, it's never in rock and never jumps a cell (nobody pings, so
 -- nothing tells it where the sub is). Prints "result caught <s> <rock> <jumps>" or "result
 -- free <s> <rock> <jumps>".

@@ -7,8 +7,8 @@
 --   (back far away).
 --   Its own sonar, the sub quiet: from the next screen its bearing (3 or 4
 --   dots, on its side), from far off one dot. Seen up close, it shows (no
---   ping, no engine). In the sub's screen its ping finds the sub (it
---   hunts), it sees it and comes straight for it (the chase, the hunt's
+--   ping, no engine). In the sub's screen its ping shows it, but the sub
+--   still isn't found by it; near, it sees it and comes straight for it (the chase, the hunt's
 --   music), slower than the sub, and the sub's ping ring shows it. Out of
 --   sight (the sub sent far off), it makes for where it saw the sub last;
 --   there, nothing, it patrols. In the chase, a decoy dropped: its ping
@@ -227,9 +227,13 @@ emu.register_frame_done(function()
     -- comes straight for it (the chase, the hunt's music); the sub's ping
     -- ring shows it; then the sub sent far off: out of sight, back to its
     -- path
-    if dt == 1 then put_room(mm, oroom); mm:write_u8(0x27ED, 0); mm:write_u8(0x4315, oroom); ping_soon(mm); mm:write_u8(0x27F1, 0) end
+    if dt == 1 then put_room(mm, oroom); mm:write_u8(0x27ED, 0); mm:write_u8(0x4315, oroom); ping_soon(mm); mm:write_u8(0x27F1, 0); st.np = mm:read_u8(0x7073) end
     if dt > 1 and not st.ringp then quiet(mm) end
-    if dt > 1 and not st.found and mm:read_u8(0x27ED) == 3 then st.found = true; check("in the sub's screen its ping finds the sub: it hunts", true) end
+    if dt > 1 and not st.pf and mm:read_u8(0x7073) ~= st.np then st.pf = f end
+    if st.pf and f == st.pf + 10 then
+      st.found = true
+      check("in the sub's screen its ping shows it, but the sub still isn't found", mm:read_u8(0x27F1) > 0 and mm:read_u8(0x27ED) ~= 3)
+    end
     if dt > 1 and not st.chase and mm:read_u8(0x27ED) == 1 then
       st.chase = true; st.ringp = f; mm:write_u8(0x27F1, 0)
       check(string.format("it sees the sub and comes straight for it (%.1f s)", (dt - 1) / 60), true)
@@ -237,7 +241,8 @@ emu.register_frame_done(function()
     if st.chase and not st.music and song(mm) == 2 then st.music = true; check("the hunt's music", true) end
     if st.chase and not st.slow then st.slow = true; check(string.format("the chase slower than the sub flat out (%d frames a cell, the sub's 6.4)", mm:read_u8(0x27E7)), mm:read_u8(0x27E7) >= 8) end
     if st.ringp and f - st.ringp >= 2 and f - st.ringp < 6 then press() end
-    if st.ringp and f - st.ringp == 90 then check("the sub's ping ring shows it", mm:read_u8(0x27F1) > 0) end
+    if st.ringp and f - st.ringp > 6 and f - st.ringp <= 90 and mm:read_u8(0x27F1) > 0 then st.ring = true end
+    if st.ringp and f - st.ringp == 90 then check("the sub's ping ring shows it", st.ring) end
     if st.ringp and f - st.ringp == 92 then
       st.lx, st.ly = mm:read_u8(0x431B) + 256 * mm:read_u8(0x431C), mm:read_u8(0x431D)
       warp(mm, gx, gy)
@@ -256,7 +261,7 @@ emu.register_frame_done(function()
       go("dchase")
     end
     if dt > 60 * 60 then
-      if not st.found then check("in the sub's screen its ping finds the sub: it hunts", false) end
+      if not st.found then check("in the sub's screen its ping shows it, but the sub still isn't found", false) end
       if not st.chase then check("it sees the sub and comes straight for it", false) end
       if not st.back then check("there, nothing: it patrols", false) end
       go("dchase")
@@ -266,8 +271,8 @@ emu.register_frame_done(function()
     -- in the chase, a decoy dropped (the sub a few cells off it, still in
     -- sight): at its ping the hunter goes for it, and is destroyed
     if dt == 1 then put_room(mm, froom); mm:write_u8(0x27ED, 0); mm:write_u8(0x4315, 0xFF); warp(mm, sx, sy) end
-    if dt == 4 then put_room(mm, oroom); mm:write_u8(0x27ED, 0); mm:write_u8(0x4315, oroom); ping_soon(mm) end
-    if dt > 4 then quiet(mm) end
+    if dt == 4 then put_room(mm, oroom); mm:write_u8(0x27ED, 0); mm:write_u8(0x4315, oroom) end
+    if dt >= 6 and dt < 10 then press() end
     if dt > 4 and not st.dc and mm:read_u8(0x27ED) == 1 then st.dc = f end
     if st.dc and f - st.dc >= 1 and f - st.dc < 5 then held["P1 Button 2"] = true end
     -- (held where it is until the decoy pings, the sub a few cells off,
