@@ -83,7 +83,7 @@ branch has the math unit and its trig block.
 | `tools/test_ping.sh`, `tools/emu/pingtest.lua` | Headless test: dive, ping, move, ping |
 | `tools/test_world.sh`, `tools/emu/worldtest.lua` | Headless test: a prize picked up and returned; every passage between screens, both ways |
 | `tools/test_hunter.sh`, `tools/emu/huntertest.lua` | Headless test: the hunter on its paths, searching near the sub's pings (never moved by them), its pings finding the sub in a line of water, drawn by a decoy (in the chase too), its bearing, the chase (slower than the sub), where it saw the sub last, giving up, the catch; never in rock |
-| `tools/test_silent.sh`, `tools/emu/silenttest.lua` | Headless test: a silent sub at the start, six caves, the air's 10 minutes: caught or not, the hunter never in rock, never a jump |
+| `tools/test_silent.sh`, `tools/emu/silenttest.lua` | Headless test: a silent sub at the start, six caves, the air's 5 minutes: caught or not, the hunter never in rock, never a jump |
 | `tools/test_sweep.sh`, `tools/emu/sweeptest.lua` | Headless test: a silent dive, and the hunter's sonar finds the sub |
 | `docs/DESIGN.md` | The design: the idea, open questions, the prototype |
 | `docs/manual/` | The manual: `manual.html` (a 5 x 7 inch booklet), its images (`img/`) and its PDF |

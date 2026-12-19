@@ -1,7 +1,7 @@
 #!/bin/sh
 # A silent sub, still at the start, can stay hidden (tools/emu/silenttest.lua):
 # in each cave of SEEDS (run side by side), the hunter from its own start
-# for the dive's air (10 minutes); whether it caught the sub, and when, is
+# for the dive's air (5 minutes); whether it caught the sub, and when, is
 # printed. Wants it never in rock, never a jump.
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 A7800=${A7800:-$HOME/Software/a7800/mame64}

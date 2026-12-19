@@ -26,7 +26,7 @@ black. The sound does most of the work, which plays to POKEY.
 | **The engine** | Holding the stick runs the engine: the walls right round the sub glow, and anything within a few cells shows. The hunter doesn't hear it, but it sees a moving sub farther (12 cells) than a still one (6). |
 | **Prizes** | Gold gems: a ping's ring always shows the prizes it reaches, through rock or not, and the engine's glow shows the ones close by. |
 | **The hunter, seen** | A red sub, facing the way it swims: a ping's ring always shows it (in the sub's screen), and within a few cells it's always seen, the blip following it. |
-| **Air** | 10 minutes of it, refilled at the surface or in an air pocket (air trapped under the rock, deep in the caves: a ping's ring reveals them, like the prizes); out of air, the dive's over. An 8-block gauge on the status line, and a pip when it's low. Not pinging keeps you safe from the hunter, so the challenge is finding air. |
+| **Air** | 5 minutes of it, refilled at the surface or in an air pocket (air trapped under the rock, deep in the caves: a ping's ring reveals them, like the prizes); out of air, the dive's over. An 8-block gauge on the status line, and a pip when it's low. Not pinging keeps you safe from the hunter, so the challenge is finding air. |
 | **Countermeasures** | Decoys (button 2): three for the whole dive. Each pings for about 25 seconds where it was dropped (in its screen, whether the sub's there or not), lighting the walls round it and drawing the hunter. A hunter that reaches one is destroyed, and comes back far away (the screen farthest from the sub). More to come. |
 | **Where it is** | The hunter's ping from another screen shows its bearing: red dots by the sub, pointing the way (the trig block's ANG, then a turn of (R, 0)), for a second and a half; the nearer it is, the more dots (LEN: 4 within 40 cells, 3 within 80, 2 within 120, else 1). |
 | **Where you are** | The status line's sector: the screen's column a letter (A west to J east), its row a digit (0 at the surface to 9 deepest). |
@@ -206,11 +206,11 @@ searches the room, and gives up; in the chase a decoy's ping turns it, and
 it's destroyed; pinging every 3 seconds in one place, it finds and catches
 the sub (about 80 seconds from the far corner); never in rock, never a
 jump. `tools/test_silent.sh`: the sub silent and still at the start, six
-caves, the 10 minutes of air: caught or not, never in rock, never a jump.
+caves, the 5 minutes of air: caught or not, never in rock, never a jump.
 `tools/test_sweep.sh`: a dive with no input: it pings screen by screen, its
 pings heard.
 
-**Air.** AIR_MAX (250) units, one every 144 frames: 10 minutes (room to ping,
+**Air.** AIR_MAX (250) units, one every 72 frames: 5 minutes (room to ping,
 get lost and find the way back). The surface
 fills it at once; out of air (s_event 13) the dive is over.
 
